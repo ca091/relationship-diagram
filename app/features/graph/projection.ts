@@ -1,6 +1,6 @@
 import type { GraphViewState, ProjectedGraph, WorkGraphDTO } from './graph.schema'
 
-const hasValues = <T>(values: T[] | undefined): values is T[] => Boolean(values?.length)
+const hasValues = <T>(values: readonly T[] | undefined): values is readonly T[] => Boolean(values?.length)
 
 export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): ProjectedGraph {
   let characters = state.mode === 'full'
@@ -45,5 +45,5 @@ export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): Projec
     characters = characters.filter(character => focusedCharacterKeys.has(character.key))
   }
 
-  return { ...graph, characters, relationships }
+  return { ...graph, characters, relationships } as ProjectedGraph
 }

@@ -34,7 +34,7 @@ export const relationshipSchema = z.object({
   key: z.string().min(1),
   sourceKey: z.string().min(1),
   targetKey: z.string().min(1),
-  type: z.enum(['family', 'romance', 'friend', 'enemy', 'mentor', 'loyalty', 'control', 'other']),
+  type: relationshipTypeSchema,
   label: z.string().min(1),
   directed: z.boolean(),
   strength: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -55,7 +55,7 @@ export const layoutSchema = z.object({
   )
 })
 
-export const workGraphSchema = z.object({
+const workGraphBaseSchema = z.object({
   schemaVersion: z.literal(1),
   work: z.object({
     id: z.string().min(1),
@@ -74,6 +74,69 @@ export const workGraphSchema = z.object({
   layout: layoutSchema.optional()
 })
 
+const graphIssue = (context: z.RefinementCtx, path: PropertyKey[], message: string) => {
+  context.addIssue({ code: 'custom', path, message })
+}
+
+const addDuplicateKeyIssues = (
+  context: z.RefinementCtx,
+  collection: 'factions' | 'characters' | 'relationships',
+  label: string,
+  items: { key: string }[]
+) => {
+  const seenKeys = new Set<string>()
+
+  items.forEach((item, index) => {
+    if (seenKeys.has(item.key)) {
+      graphIssue(context, [collection, index, 'key'], `Duplicate ${label} key: ${item.key}`)
+    }
+    seenKeys.add(item.key)
+  })
+}
+
+export const workGraphSchema = workGraphBaseSchema.superRefine((graph, context) => {
+  addDuplicateKeyIssues(context, 'factions', 'faction', graph.factions)
+  addDuplicateKeyIssues(context, 'characters', 'character', graph.characters)
+  addDuplicateKeyIssues(context, 'relationships', 'relationship', graph.relationships)
+
+  const factionKeys = new Set(graph.factions.map(faction => faction.key))
+  const characterKeys = new Set(graph.characters.map(character => character.key))
+  const totalUnits = graph.work.totalUnits
+
+  graph.characters.forEach((character, index) => {
+    if (character.factionKey && !factionKeys.has(character.factionKey)) {
+      graphIssue(context, ['characters', index, 'factionKey'], `Unknown faction key: ${character.factionKey}`)
+    }
+
+    for (const field of ['introducedAt', 'revealedAt'] as const) {
+      if (character[field] > totalUnits) {
+        graphIssue(context, ['characters', index, field], `Must not exceed work.totalUnits (${totalUnits})`)
+      }
+    }
+  })
+
+  graph.relationships.forEach((relationship, index) => {
+    for (const [field, characterKey] of [
+      ['sourceKey', relationship.sourceKey],
+      ['targetKey', relationship.targetKey]
+    ] as const) {
+      if (!characterKeys.has(characterKey)) {
+        graphIssue(context, ['relationships', index, field], `Unknown character key: ${characterKey}`)
+      }
+    }
+
+    if (relationship.activeTo !== undefined && relationship.activeTo < relationship.activeFrom) {
+      graphIssue(context, ['relationships', index, 'activeTo'], 'activeTo must be greater than or equal to activeFrom')
+    }
+
+    for (const field of ['activeFrom', 'activeTo', 'revealedAt'] as const) {
+      if (relationship[field] !== undefined && relationship[field] > totalUnits) {
+        graphIssue(context, ['relationships', index, field], `Must not exceed work.totalUnits (${totalUnits})`)
+      }
+    }
+  })
+})
+
 export const graphViewStateSchema = z.object({
   mode: z.enum(['progress', 'full']),
   unit: z.number().int().positive(),
@@ -82,11 +145,24 @@ export const graphViewStateSchema = z.object({
   focusCharacterKey: z.string().min(1).optional()
 })
 
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer Item)[]
+    ? readonly DeepReadonly<Item>[]
+    : T extends object
+      ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+      : T
+
+type WorkGraphData = z.infer<typeof workGraphSchema>
+declare const projectedGraphBrand: unique symbol
+
 export type RelationshipType = z.infer<typeof relationshipTypeSchema>
-export type Faction = z.infer<typeof factionSchema>
-export type Character = z.infer<typeof characterSchema>
-export type Relationship = z.infer<typeof relationshipSchema>
-export type Layout = z.infer<typeof layoutSchema>
-export type WorkGraphDTO = z.infer<typeof workGraphSchema>
-export type GraphViewState = z.infer<typeof graphViewStateSchema>
-export type ProjectedGraph = WorkGraphDTO
+export type Faction = DeepReadonly<z.infer<typeof factionSchema>>
+export type Character = DeepReadonly<z.infer<typeof characterSchema>>
+export type Relationship = DeepReadonly<z.infer<typeof relationshipSchema>>
+export type Layout = DeepReadonly<z.infer<typeof layoutSchema>>
+export type WorkGraphDTO = DeepReadonly<WorkGraphData>
+export type GraphViewState = DeepReadonly<z.infer<typeof graphViewStateSchema>>
+export type ProjectedGraph = WorkGraphDTO & {
+  readonly [projectedGraphBrand]: true
+}

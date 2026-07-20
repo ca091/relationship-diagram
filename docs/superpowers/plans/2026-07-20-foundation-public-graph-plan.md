@@ -255,7 +255,7 @@ git commit -m "feat(graph): add typed spoiler projection"
 
 - [ ] **Step 1: Write contract tests**
 
-Test that all element IDs are unique, every edge endpoint exists, faction mode creates valid compound parents, free mode omits parents, and saved positions use `character:<key>` keys.
+Test that all element IDs are unique, every edge endpoint exists, faction mode creates valid compound parents, free mode omits parents, and saved positions use bare character stable keys (for example, `aria`). Cytoscape character element IDs use `character:<key>`.
 
 ```ts
 const result = toCytoscapeElements(fictionalWork, { layoutMode: 'faction' })

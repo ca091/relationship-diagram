@@ -91,6 +91,41 @@ describe('projectGraph', () => {
     expect(fullGraph.relationships.map(item => item.key)).toContain('aria:enemy:cato')
   })
 
+  it('hides a future-revealed relationship even when both endpoints are visible', () => {
+    const graph = {
+      ...fictionalWork,
+      relationships: [{ ...fictionalWork.relationships[0], revealedAt: 3 }]
+    }
+
+    const projected = projectGraph(graph, { mode: 'progress', unit: 2 })
+
+    expect(projected.characters.map(item => item.key)).toEqual(['aria', 'borin'])
+    expect(projected.relationships).toEqual([])
+  })
+
+  it('hides a future-active relationship even when both endpoints are visible', () => {
+    const graph = {
+      ...fictionalWork,
+      relationships: [{ ...fictionalWork.relationships[0], activeFrom: 3 }]
+    }
+
+    const projected = projectGraph(graph, { mode: 'progress', unit: 2 })
+
+    expect(projected.characters.map(item => item.key)).toEqual(['aria', 'borin'])
+    expect(projected.relationships).toEqual([])
+  })
+
+  it('keeps a relationship active through its activeTo boundary', () => {
+    const graph = {
+      ...fictionalWork,
+      relationships: [{ ...fictionalWork.relationships[0], activeTo: 2 }]
+    }
+
+    const projected = projectGraph(graph, { mode: 'progress', unit: 2 })
+
+    expect(projected.relationships.map(item => item.key)).toEqual(['aria:friend:borin'])
+  })
+
   it('treats empty filters as no filters', () => {
     const all = projectGraph(fictionalWork, { mode: 'full', unit: 1 })
     const withEmptyFilters = projectGraph(fictionalWork, {
@@ -136,5 +171,69 @@ describe('projectGraph', () => {
     expect(workGraphSchema.safeParse(invalidSchemaVersion).success).toBe(false)
     expect(workGraphSchema.safeParse(invalidImportance).success).toBe(false)
     expect(workGraphSchema.safeParse(invalidPosition).success).toBe(false)
+  })
+
+  it('rejects duplicate stable keys and dangling graph references', () => {
+    const invalidGraph = {
+      ...fictionalWork,
+      factions: [...fictionalWork.factions, { ...fictionalWork.factions[0] }],
+      characters: [
+        { ...fictionalWork.characters[0], factionKey: 'missing-faction' },
+        ...fictionalWork.characters.slice(1),
+        { ...fictionalWork.characters[0] }
+      ],
+      relationships: [
+        { ...fictionalWork.relationships[0], sourceKey: 'missing-source', targetKey: 'missing-target' },
+        ...fictionalWork.relationships,
+        { ...fictionalWork.relationships[0] }
+      ]
+    }
+
+    const result = workGraphSchema.safeParse(invalidGraph)
+
+    expect(result.success).toBe(false)
+    if (result.success) return
+
+    expect(result.error.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: ['factions', 2, 'key'], message: 'Duplicate faction key: wardens' }),
+      expect.objectContaining({ path: ['characters', 0, 'factionKey'], message: 'Unknown faction key: missing-faction' }),
+      expect.objectContaining({ path: ['characters', 3, 'key'], message: 'Duplicate character key: aria' }),
+      expect.objectContaining({ path: ['relationships', 0, 'sourceKey'], message: 'Unknown character key: missing-source' }),
+      expect.objectContaining({ path: ['relationships', 0, 'targetKey'], message: 'Unknown character key: missing-target' }),
+      expect.objectContaining({ path: ['relationships', 3, 'key'], message: 'Duplicate relationship key: aria:friend:borin' })
+    ]))
+  })
+
+  it('rejects invalid timeline ranges against the work total', () => {
+    const invalidGraph = {
+      ...fictionalWork,
+      characters: [
+        { ...fictionalWork.characters[0], introducedAt: 5, revealedAt: 5 },
+        ...fictionalWork.characters.slice(1)
+      ],
+      relationships: [
+        {
+          ...fictionalWork.relationships[1],
+          activeFrom: 5,
+          activeTo: 4,
+          revealedAt: 5
+        },
+        { ...fictionalWork.relationships[0], activeTo: 5 }
+      ]
+    }
+
+    const result = workGraphSchema.safeParse(invalidGraph)
+
+    expect(result.success).toBe(false)
+    if (result.success) return
+
+    expect(result.error.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: ['characters', 0, 'introducedAt'], message: 'Must not exceed work.totalUnits (4)' }),
+      expect.objectContaining({ path: ['characters', 0, 'revealedAt'], message: 'Must not exceed work.totalUnits (4)' }),
+      expect.objectContaining({ path: ['relationships', 0, 'activeFrom'], message: 'Must not exceed work.totalUnits (4)' }),
+      expect.objectContaining({ path: ['relationships', 0, 'activeTo'], message: 'activeTo must be greater than or equal to activeFrom' }),
+      expect.objectContaining({ path: ['relationships', 0, 'revealedAt'], message: 'Must not exceed work.totalUnits (4)' }),
+      expect.objectContaining({ path: ['relationships', 1, 'activeTo'], message: 'Must not exceed work.totalUnits (4)' })
+    ]))
   })
 })
