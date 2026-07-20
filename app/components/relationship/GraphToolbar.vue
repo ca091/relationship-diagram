@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import type {
   Character,
@@ -32,6 +32,8 @@ const componentId = useId()
 const searchInputId = `${componentId}-character-search`
 const searchResultsId = `${componentId}-character-results`
 const searchAnnouncementId = `${componentId}-character-announcement`
+const activeSearchIndex = ref(-1)
+const searchDismissed = ref(false)
 
 const relationOptions: readonly { value: RelationshipType, label: string }[] = [
   { value: 'family', label: '亲属' },
@@ -61,6 +63,57 @@ const searchAnnouncement = computed(() => {
     : '没有匹配人物。'
 })
 
+const searchIsOpen = computed(() => (
+  Boolean(props.search.trim() && searchResults.value.length) && !searchDismissed.value
+))
+const activeDescendant = computed(() => (
+  searchIsOpen.value && activeSearchIndex.value >= 0
+    ? `${searchResultsId}-option-${activeSearchIndex.value}`
+    : undefined
+))
+
+watch(() => props.search, () => {
+  activeSearchIndex.value = -1
+  searchDismissed.value = false
+})
+
+watch(searchResults, (results) => {
+  if (activeSearchIndex.value >= results.length) activeSearchIndex.value = results.length - 1
+})
+
+const handleSearchKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    activeSearchIndex.value = -1
+    searchDismissed.value = true
+    emit('update:search', '')
+    return
+  }
+
+  if (searchResults.value.length === 0) return
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    searchDismissed.value = false
+    activeSearchIndex.value = (activeSearchIndex.value + 1) % searchResults.value.length
+    return
+  }
+
+  if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    searchDismissed.value = false
+    activeSearchIndex.value = activeSearchIndex.value <= 0
+      ? searchResults.value.length - 1
+      : activeSearchIndex.value - 1
+    return
+  }
+
+  if (event.key === 'Enter' && activeSearchIndex.value >= 0) {
+    event.preventDefault()
+    const character = searchResults.value[activeSearchIndex.value]
+    if (character) emit('select-character', character.key)
+  }
+}
+
 const toggleFaction = (key: string, checked: boolean | 'indeterminate') => {
   const next = new Set(props.factionKeys)
   if (checked === true) next.add(key)
@@ -88,13 +141,15 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
         autocomplete="off"
         role="combobox"
         aria-autocomplete="list"
-        :aria-expanded="Boolean(search.trim() && searchResults.length)"
+        :aria-expanded="searchIsOpen"
         :aria-controls="search.trim() ? searchResultsId : undefined"
         :aria-describedby="searchAnnouncementId"
+        :aria-activedescendant="activeDescendant"
         @update:model-value="value => emit('update:search', String(value ?? ''))"
+        @keydown="handleSearchKeydown"
       />
       <div
-        v-if="search && searchResults.length"
+        v-if="searchIsOpen"
         :id="searchResultsId"
         class="graph-toolbar__results"
         role="listbox"
@@ -106,7 +161,8 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
           :key="character.key"
           type="button"
           role="option"
-          :aria-selected="focusCharacterKey === character.key"
+          :aria-selected="activeSearchIndex === index || focusCharacterKey === character.key"
+          @mouseenter="activeSearchIndex = index"
           @click="emit('select-character', character.key)"
         >
           {{ character.name }}

@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test'
+
+const fixture = {
+  slug: 'e2e-public-graph',
+  title: 'E2E 星图档案',
+  character: '林澈',
+  relationship: '共同追查信号'
+}
+
+test('catalogue to accessible graph details remains spoiler-safe', async ({ page }, testInfo) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: '关系档案索引' })).toBeVisible()
+  await page.getByRole('link', { name: new RegExp(fixture.title) }).click()
+
+  await expect(page).toHaveURL(new RegExp(`/works/${fixture.slug}`))
+  await expect(page.getByRole('heading', { level: 1, name: fixture.title })).toBeVisible()
+  await expect(page.getByText('进度 1', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-graph-details]')).toHaveCount(0)
+
+  const graph = page.locator('[data-relationship-graph]')
+  await expect(graph).toBeVisible()
+  await graph.evaluate((element) => { element.setAttribute('data-e2e-instance', 'stable') })
+  const progressInput = page.getByRole('spinbutton', { name: '当前进度' })
+  await progressInput.focus()
+  await progressInput.press('ArrowUp')
+  await expect(page.getByText('进度 2', { exact: true })).toBeVisible()
+  await expect(graph).toHaveAttribute('data-e2e-instance', 'stable')
+
+  await page.getByRole('button', { name: '语义列表' }).click()
+  await expect(page.getByRole('heading', { name: '当前可见关系索引' })).toBeVisible()
+  const characterButton = page.getByRole('button', { name: `查看人物 ${fixture.character} 的详情` })
+  await characterButton.focus()
+  await characterButton.press('Enter')
+  const details = page.locator('[data-graph-details]')
+  await expect(details).toContainText(fixture.character)
+  await expect(details).toContainText('巡查员')
+
+  await page.getByRole('button', { name: '关闭详情' }).click()
+  await page.getByRole('button', { name: new RegExp(`查看 ${fixture.character} 与 周砚 的关系`) }).click()
+  await expect(details).toContainText(fixture.relationship)
+  await expect(details).toContainText('当前公开版本尚未提供可核验来源')
+  await expect(details.locator('a')).toHaveCount(0)
+
+  const position = await details.evaluate(element => getComputedStyle(element).position)
+  if (testInfo.project.name.includes('mobile')) expect(position).toBe('fixed')
+  else expect(position).toBe('relative')
+
+  await page.getByRole('button', { name: '关闭详情' }).click()
+  await page.getByRole('button', { name: '查看完整关系' }).click()
+  await expect(page.getByRole('dialog')).toContainText('确认显示完整关系？')
+  await expect(page.getByText('进度 2', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '确认显示全部' }).click()
+  await expect(page.getByText('完整关系', { exact: true })).toBeVisible()
+})
+
+test('missing work keeps the public dossier shell', async ({ page }) => {
+  await page.goto('/works/e2e-missing-work')
+
+  await expect(page.getByRole('heading', { level: 1, name: '作品关系档案' })).toBeVisible()
+  await expect(page.getByText('没有找到这部公开作品')).toBeVisible()
+  await expect(page.getByRole('link', { name: '返回作品目录' })).toBeVisible()
+})

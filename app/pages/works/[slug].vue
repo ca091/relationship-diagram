@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import GraphDetailsDrawer from '../../components/relationship/GraphDetailsDrawer.vue'
+import GraphListFallback from '../../components/relationship/GraphListFallback.vue'
+import GraphToolbar from '../../components/relationship/GraphToolbar.vue'
+import SpoilerControl from '../../components/relationship/SpoilerControl.vue'
 import { workGraphSchema } from '../../features/graph/graph.schema'
 import { projectGraph } from '../../features/graph/projection'
+import type { GraphSelection } from '../../features/graph/selection'
 
 const route = useRoute()
 const slug = computed(() => {
@@ -30,11 +35,14 @@ const notFound = computed(() => {
 const totalUnits = computed(() => graph.value?.work.totalUnits)
 const view = useGraphViewState(slug, totalUnits)
 const characterSearch = ref('')
-const selectedKey = ref<string>()
+const selection = ref<GraphSelection>()
+const selectedKey = computed(() => selection.value?.key)
+const displayMode = ref<'graph' | 'list'>('graph')
 
 watch(slug, () => {
-  selectedKey.value = undefined
+  selection.value = undefined
   characterSearch.value = ''
+  displayMode.value = 'graph'
 }, { flush: 'sync' })
 
 const projectionState = computed(() => ({
@@ -57,27 +65,37 @@ const projectedGraph = computed(() => (
   graph.value ? projectGraph(graph.value, projectionState.value) : undefined
 ))
 
-watch([projectedGraph, selectedKey], ([projected, key]) => {
-  if (!projected || !key) return
-  const remainsVisible = projected.characters.some(character => character.key === key)
-    || projected.relationships.some(relationship => relationship.key === key)
-  if (!remainsVisible) selectedKey.value = undefined
+watch([projectedGraph, selection], ([projected, selected]) => {
+  if (!projected || !selected) return
+  const remainsVisible = selected.kind === 'character'
+    ? projected.characters.some(character => character.key === selected.key)
+    : projected.relationships.some(relationship => relationship.key === selected.key)
+  if (!remainsVisible) selection.value = undefined
 }, { flush: 'sync' })
 
 const handleCharacterSelection = (key: string) => {
-  selectedKey.value = key
+  selection.value = { kind: 'character', key }
   view.setFocusCharacter(key)
   const character = safeUnfocusedGraph.value?.characters.find(item => item.key === key)
   if (character) characterSearch.value = character.name
 }
 
 const handleRelationshipSelection = (key: string) => {
-  selectedKey.value = key
+  selection.value = { kind: 'relationship', key }
+}
+
+const handleGraphSelection = (selected: GraphSelection) => {
+  if (selected.kind === 'character') handleCharacterSelection(selected.key)
+  else handleRelationshipSelection(selected.key)
+}
+
+const closeDetails = () => {
+  selection.value = undefined
 }
 
 const clearFocus = () => {
   view.clearFocus()
-  selectedKey.value = undefined
+  selection.value = undefined
   characterSearch.value = ''
 }
 
@@ -175,21 +193,64 @@ useSeoMeta({
           @clear-focus="clearFocus"
         />
 
-        <div class="work-stage__canvas">
-          <RelationshipGraph
-            :graph="projectedGraph"
-            :layout-mode="view.state.layoutMode"
-            :selected-key="selectedKey"
-            @select-character="handleCharacterSelection"
-            @select-relationship="handleRelationshipSelection"
-          />
-          <div v-if="projectedGraph.characters.length === 0" class="work-stage__empty">
-            <strong>当前筛选没有可显示的人物</strong>
-            <span>清除人物聚焦或筛选条件后再看。</span>
-            <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">
-              清除人物聚焦
-            </UButton>
+        <div class="work-stage__view-switch" role="group" aria-label="关系数据展现方式">
+          <span>展现方式</span>
+          <UButton
+            data-view-graph
+            color="neutral"
+            size="xs"
+            :variant="displayMode === 'graph' ? 'solid' : 'ghost'"
+            :aria-pressed="displayMode === 'graph'"
+            @click="displayMode = 'graph'"
+          >
+            互动关系图
+          </UButton>
+          <UButton
+            data-view-list
+            color="neutral"
+            size="xs"
+            :variant="displayMode === 'list' ? 'solid' : 'ghost'"
+            :aria-pressed="displayMode === 'list'"
+            @click="displayMode = 'list'"
+          >
+            语义列表
+          </UButton>
+        </div>
+
+        <div class="work-stage__explorer" :class="{ 'work-stage__explorer--details': selection }">
+          <div class="work-stage__canvas">
+            <RelationshipGraph
+              v-if="displayMode === 'graph'"
+              :graph="projectedGraph"
+              :layout-mode="view.state.layoutMode"
+              :selected-key="selectedKey"
+              @select-character="handleCharacterSelection"
+              @select-relationship="handleRelationshipSelection"
+            />
+            <GraphListFallback
+              v-else
+              :graph="projectedGraph"
+              :selection="selection"
+              @select="handleGraphSelection"
+            />
+            <div
+              v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
+              class="work-stage__empty"
+            >
+              <strong>当前筛选没有可显示的人物</strong>
+              <span>清除人物聚焦或筛选条件后再看。</span>
+              <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">
+                清除人物聚焦
+              </UButton>
+            </div>
           </div>
+          <GraphDetailsDrawer
+            v-if="selection"
+            :slug="slug"
+            :unit-type="graph.work.unitType"
+            :selection="selection"
+            @close="closeDetails"
+          />
         </div>
       </template>
     </section>
@@ -277,12 +338,41 @@ useSeoMeta({
   padding: 0.65rem 0;
 }
 
+.work-stage__view-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-height: 2.65rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-top: 0;
+  background: #fff;
+}
+
+.work-stage__view-switch > span {
+  margin-right: auto;
+  color: #64748b;
+  font: 600 0.65rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.work-stage__explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid #cbd5e1;
+  border-top: 0;
+}
+
+.work-stage__explorer--details {
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+}
+
 .work-stage__canvas {
   position: relative;
   min-height: 25rem;
   height: clamp(28rem, 66vh, 48rem);
-  border: 1px solid #cbd5e1;
-  border-top: 0;
   background-color: #f7f9fc;
   background-image:
     linear-gradient(rgb(203 213 225 / 30%) 1px, transparent 1px),
@@ -358,6 +448,10 @@ useSeoMeta({
 
   .work-docket dl div {
     min-width: 0;
+  }
+
+  .work-stage__explorer--details {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

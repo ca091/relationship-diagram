@@ -455,6 +455,45 @@ describe('GraphToolbar accessibility', () => {
     const layoutButtons = wrapper.findAll('.graph-toolbar__layout button')
     expect(layoutButtons.map(button => button.attributes('aria-pressed'))).toEqual(['true', 'false'])
   })
+
+  it('supports arrow navigation, enter selection and escape dismissal', async () => {
+    const wrapper = mount(GraphToolbar, {
+      props: {
+        search: 'a',
+        characters: [
+          { key: 'aria', name: 'Aria Venn', aliases: ['The Scout'] },
+          { key: 'cato', name: 'Cato Rusk', aliases: ['The Voice'] }
+        ],
+        factions: [],
+        factionKeys: [],
+        relationshipTypes: [],
+        layoutMode: 'faction',
+        characterCount: 2,
+        relationshipCount: 0
+      },
+      global: {
+        stubs: {
+          UInput: { template: '<input v-bind="$attrs">' },
+          UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+          UCheckbox: true
+        }
+      }
+    })
+    const input = wrapper.get('[role="combobox"]')
+
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(input.attributes('aria-activedescendant')).toContain('option-0')
+    await input.trigger('keydown', { key: 'ArrowDown' })
+    expect(input.attributes('aria-activedescendant')).toContain('option-1')
+    await input.trigger('keydown', { key: 'ArrowUp' })
+    expect(input.attributes('aria-activedescendant')).toContain('option-0')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('select-character')?.at(-1)).toEqual(['aria'])
+
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.emitted('update:search')?.at(-1)).toEqual([''])
+    expect(input.attributes('aria-activedescendant')).toBeUndefined()
+  })
 })
 
 describe('SpoilerControl', () => {
@@ -499,6 +538,18 @@ describe('public work graph page', () => {
         'update:layout-mode', 'select-character', 'clear-focus'
       ],
       template: '<div data-graph-toolbar :data-search="search" :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
+    }),
+    GraphDetailsDrawer: defineComponent({
+      name: 'GraphDetailsDrawer',
+      props: ['slug', 'unitType', 'selection'],
+      emits: ['close'],
+      template: '<aside v-if="selection" data-detail-stub :data-detail-kind="selection.kind" :data-detail-key="selection.key" />'
+    }),
+    GraphListFallback: defineComponent({
+      name: 'GraphListFallback',
+      props: ['graph', 'selection'],
+      emits: ['select'],
+      template: '<div data-list-stub :data-count="graph.characters.length" />'
     })
   }
 
@@ -604,6 +655,36 @@ describe('public work graph page', () => {
       await flush()
 
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('offers a visible semantic view and routes list relationship selection through the detail state', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+
+      expect(wrapper.get('[data-view-graph]').attributes('aria-pressed')).toBe('true')
+      await wrapper.get('[data-view-list]').trigger('click')
+      expect(wrapper.get('[data-view-list]').attributes('aria-pressed')).toBe('true')
+      expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
+
+      wrapper.findComponent(quietStubs.GraphListFallback).vm.$emit('select', {
+        kind: 'relationship', key: 'aria:enemy:cato'
+      })
+      await flush()
+      expect(wrapper.get('[data-detail-stub]').attributes()).toMatchObject({
+        'data-detail-kind': 'relationship',
+        'data-detail-key': 'aria:enemy:cato'
+      })
+
+      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      await flush()
+      expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
     } finally {
       unregister()
     }
