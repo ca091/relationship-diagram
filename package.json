@@ -12,7 +12,8 @@
     "postinstall": "nuxt prepare",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck": "nuxt typecheck"
   },
   "dependencies": {
     "@nuxt/eslint": "1.16.0",
@@ -54,6 +55,7 @@
     "@vue/test-utils": "^2.4.11",
     "drizzle-kit": "^0.31.10",
     "happy-dom": "^20.11.0",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.10",
+    "vue-tsc": "^3.2.6"
   }
 }

@@ -1,5 +1,13 @@
 import { z } from 'zod'
 
+export type DeepReadonly<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer Item)[]
+    ? readonly DeepReadonly<Item>[]
+    : T extends object
+      ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
+      : T
+
 export const relationshipTypeSchema = z.enum([
   'family',
   'romance',
@@ -94,7 +102,7 @@ const addDuplicateKeyIssues = (
   })
 }
 
-export const workGraphSchema = workGraphBaseSchema.superRefine((graph, context) => {
+const validatedWorkGraphSchema = workGraphBaseSchema.superRefine((graph, context) => {
   addDuplicateKeyIssues(context, 'factions', 'faction', graph.factions)
   addDuplicateKeyIssues(context, 'characters', 'character', graph.characters)
   addDuplicateKeyIssues(context, 'relationships', 'relationship', graph.relationships)
@@ -137,6 +145,10 @@ export const workGraphSchema = workGraphBaseSchema.superRefine((graph, context) 
   })
 })
 
+export const workGraphSchema = validatedWorkGraphSchema.transform(graph => (
+  graph as DeepReadonly<typeof graph>
+))
+
 export const graphViewStateSchema = z.object({
   mode: z.enum(['progress', 'full']),
   unit: z.number().int().positive(),
@@ -145,15 +157,6 @@ export const graphViewStateSchema = z.object({
   focusCharacterKey: z.string().min(1).optional()
 })
 
-export type DeepReadonly<T> = T extends (...args: never[]) => unknown
-  ? T
-  : T extends readonly (infer Item)[]
-    ? readonly DeepReadonly<Item>[]
-    : T extends object
-      ? { readonly [Key in keyof T]: DeepReadonly<T[Key]> }
-      : T
-
-type WorkGraphData = z.infer<typeof workGraphSchema>
 declare const projectedGraphBrand: unique symbol
 
 export type RelationshipType = z.infer<typeof relationshipTypeSchema>
@@ -161,7 +164,7 @@ export type Faction = DeepReadonly<z.infer<typeof factionSchema>>
 export type Character = DeepReadonly<z.infer<typeof characterSchema>>
 export type Relationship = DeepReadonly<z.infer<typeof relationshipSchema>>
 export type Layout = DeepReadonly<z.infer<typeof layoutSchema>>
-export type WorkGraphDTO = DeepReadonly<WorkGraphData>
+export type WorkGraphDTO = z.output<typeof workGraphSchema>
 export type GraphViewState = DeepReadonly<z.infer<typeof graphViewStateSchema>>
 export type ProjectedGraph = WorkGraphDTO & {
   readonly [projectedGraphBrand]: true

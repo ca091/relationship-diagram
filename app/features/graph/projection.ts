@@ -45,5 +45,8 @@ export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): Projec
     characters = characters.filter(character => focusedCharacterKeys.has(character.key))
   }
 
-  return { ...graph, characters, relationships } as ProjectedGraph
+  const projectedGraph = { ...graph, characters, relationships }
+
+  // The private brand makes this the only public projection construction boundary.
+  return projectedGraph as unknown as ProjectedGraph
 }

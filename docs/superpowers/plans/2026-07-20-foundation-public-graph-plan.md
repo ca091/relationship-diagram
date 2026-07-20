@@ -68,7 +68,7 @@ Run:
 
 ```bash
 pnpm add cytoscape zod drizzle-orm postgres @takumi-rs/core@rc
-pnpm add -D drizzle-kit vitest @nuxt/test-utils @vue/test-utils happy-dom @playwright/test
+pnpm add -D drizzle-kit vitest @nuxt/test-utils @vue/test-utils happy-dom @playwright/test vue-tsc
 ```
 
 Expected: dependencies resolve and `pnpm-lock.yaml` changes without peer dependency errors.
@@ -82,6 +82,7 @@ Add to `package.json`:
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "typecheck": "nuxt typecheck",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
@@ -142,9 +143,9 @@ services:
       retries: 15
 ```
 
-Run: `pnpm test && pnpm build`
+Run: `pnpm test && pnpm typecheck && pnpm build`
 
-Expected: one passing test and a successful Nuxt production build.
+Expected: one passing test, a successful semantic typecheck, and a successful Nuxt production build.
 
 - [ ] **Step 6: Commit**
 
