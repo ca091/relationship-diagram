@@ -1,4 +1,20 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+:root {
+  color: #172033;
+  background: #f7f9fc;
+  font-family: PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Microsoft YaHei, system-ui, sans-serif;
+}
+
 html, body, #__nuxt { min-height: 100%; }
+
+body {
+  margin: 0;
+  background: #f7f9fc;
+}
+
+::selection {
+  background: #bfdbfe;
+  color: #172033;
+}
