@@ -85,7 +85,7 @@ const parseStoredState = (value: string | null): PersistedGraphViewState => {
 
 export function useGraphViewState(
   workKey: MaybeRefOrGetter<string>,
-  totalUnits: MaybeRefOrGetter<number>,
+  totalUnits: MaybeRefOrGetter<number | undefined>,
   options: GraphViewStateOptions = {}
 ) {
   const route = options.route ?? useRoute()
@@ -93,11 +93,20 @@ export function useGraphViewState(
   const routeUnit = positiveInteger(firstQueryValue(route.query.unit))
   const routeFocus = firstQueryValue(route.query.focus)
   const routeLayout = firstQueryValue(route.query.layout)
-  const initialTotal = Math.max(Math.trunc(toValue(totalUnits)), 1)
+  const readyTotal = () => {
+    const value = toValue(totalUnits)
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? Math.trunc(value)
+      : undefined
+  }
+  const clampWhenReady = (unit: number) => {
+    const total = readyTotal()
+    return total === undefined ? unit : boundedUnit(unit, total)
+  }
 
   const state = reactive<PublicGraphState>({
     mode: 'progress',
-    unit: boundedUnit(routeUnit ?? 1, initialTotal),
+    unit: clampWhenReady(routeUnit ?? 1),
     ...(validKey(routeFocus) ? { focusCharacterKey: routeFocus.trim() } : {}),
     layoutMode: routeLayout === 'free' ? 'free' : 'faction',
     relationshipTypes: [],
@@ -105,7 +114,8 @@ export function useGraphViewState(
   })
   const fullModeConfirmationPending = ref(false)
   const mounted = ref(false)
-  let preferredProgressUnit = state.unit
+  // Saved progress and route progress are separate: query values never mutate storage.
+  let preferredProgressUnit = 1
   let querySyncGeneration = 0
 
   const activeStorage = () => {
@@ -126,7 +136,7 @@ export function useGraphViewState(
   }
 
   const syncQuery = async (generation: number) => {
-    if (!mounted.value || generation !== querySyncGeneration) return
+    if (!mounted.value || readyTotal() === undefined || generation !== querySyncGeneration) return
 
     const nextQuery: Record<string, QueryValue> = {
       ...route.query,
@@ -150,6 +160,7 @@ export function useGraphViewState(
 
   const scheduleQuerySync = () => {
     const generation = ++querySyncGeneration
+    if (readyTotal() === undefined) return
     queueMicrotask(() => {
       if (generation === querySyncGeneration) void syncQuery(generation)
     })
@@ -161,11 +172,9 @@ export function useGraphViewState(
     const layout = firstQueryValue(route.query.layout)
 
     if (unit !== undefined) {
-      preferredProgressUnit = boundedUnit(unit, toValue(totalUnits))
-      state.unit = preferredProgressUnit
-      persistProgressUnit()
+      state.unit = clampWhenReady(unit)
     } else {
-      state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
+      state.unit = clampWhenReady(preferredProgressUnit)
     }
     state.focusCharacterKey = validKey(focus) ? focus.trim() : undefined
     state.layoutMode = layout === 'free' ? 'free' : 'faction'
@@ -181,18 +190,15 @@ export function useGraphViewState(
     const routeLayoutValue = firstQueryValue(route.query.layout)
     const storedUnit = loadStorage ? readStoredUnit() : undefined
 
-    preferredProgressUnit = routeUnitValue === undefined
-      ? storedUnit ?? 1
-      : boundedUnit(routeUnitValue, toValue(totalUnits))
+    preferredProgressUnit = storedUnit ?? 1
     state.mode = 'progress'
-    state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
+    state.unit = clampWhenReady(routeUnitValue ?? preferredProgressUnit)
     state.focusCharacterKey = validKey(routeFocusValue) ? routeFocusValue.trim() : undefined
     state.layoutMode = routeLayoutValue === 'free' ? 'free' : 'faction'
     state.relationshipTypes = []
     state.factionKeys = []
     fullModeConfirmationPending.value = false
 
-    if (routeUnitValue !== undefined) persistProgressUnit()
     scheduleQuerySync()
   }
 
@@ -201,8 +207,9 @@ export function useGraphViewState(
     resetForWork(true)
   })
 
-  watch(() => toValue(totalUnits), (total) => {
-    state.unit = boundedUnit(preferredProgressUnit, total)
+  watch(() => toValue(totalUnits), () => {
+    const unit = positiveInteger(firstQueryValue(route.query.unit)) ?? preferredProgressUnit
+    state.unit = clampWhenReady(unit)
     scheduleQuerySync()
   })
 
@@ -220,7 +227,7 @@ export function useGraphViewState(
 
   const setUnit = (unit: number) => {
     if (!Number.isFinite(unit)) return
-    preferredProgressUnit = boundedUnit(unit, toValue(totalUnits))
+    preferredProgressUnit = clampWhenReady(Math.max(Math.trunc(unit), 1))
     state.unit = preferredProgressUnit
     persistProgressUnit()
     scheduleQuerySync()
@@ -265,7 +272,7 @@ export function useGraphViewState(
   const returnToProgress = () => {
     state.mode = 'progress'
     fullModeConfirmationPending.value = false
-    state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
+    state.unit = clampWhenReady(preferredProgressUnit)
     preferredProgressUnit = state.unit
     persistProgressUnit()
     scheduleQuerySync()

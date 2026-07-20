@@ -19,7 +19,9 @@ mockComponent('RelationshipGraph', {
       'data-relationship-count': props.graph.relationships.length,
       'data-projection-mode': props.graph.projection.mode,
       'data-projection-unit': props.graph.projection.unit,
-      'data-layout-mode': props.layoutMode
+      'data-layout-mode': props.layoutMode,
+      'data-work-slug': props.graph.work.slug,
+      'data-selected-key': props.selectedKey ?? ''
     })
   }
 })
@@ -42,7 +44,7 @@ const mountState = ({
   storedByWork
 }: {
   workKey?: string
-  totalUnits?: number
+  totalUnits?: number | undefined
   query?: Record<string, string | undefined>
   stored?: Record<string, unknown>
   storedByWork?: Record<string, Record<string, unknown>>
@@ -60,7 +62,7 @@ const mountState = ({
     getItem: vi.fn((key: string) => values.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => values.set(key, value))
   }
-  const total = ref(totalUnits)
+  const total = ref<number | undefined>(totalUnits)
   const activeWorkKey = ref(workKey)
   let graphState!: ReturnType<typeof useGraphViewState>
 
@@ -257,17 +259,70 @@ describe('useGraphViewState', () => {
     route.query = { unit: 'wat', layout: 'orbit', campaign: 'reader' }
     await flush()
 
-    expect(graphState.state).toMatchObject({ mode: 'progress', unit: 3, layoutMode: 'faction' })
+    expect(graphState.state).toMatchObject({ mode: 'progress', unit: 2, layoutMode: 'faction' })
     expect(graphState.state.focusCharacterKey).toBeUndefined()
-    expect(route.query).toEqual({ unit: '3', layout: 'faction', campaign: 'reader' })
+    expect(route.query).toEqual({ unit: '2', layout: 'faction', campaign: 'reader' })
     expect(replace).toHaveBeenCalledTimes(1)
 
     route.query = { campaign: 'next' }
     await flush()
 
-    expect(graphState.state).toMatchObject({ unit: 3, layoutMode: 'faction' })
-    expect(route.query).toEqual({ campaign: 'next', unit: '3', layout: 'faction' })
+    expect(graphState.state).toMatchObject({ unit: 2, layoutMode: 'faction' })
+    expect(route.query).toEqual({ campaign: 'next', unit: '2', layout: 'faction' })
     expect(replace).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not persist temporary route progress into either the current or next work', async () => {
+    const { graphState, activeWorkKey, route, storage, values } = mountState({
+      workKey: 'work-b',
+      totalUnits: 8,
+      storedByWork: {
+        'work-b': { unit: 5 },
+        'work-c': { unit: 4 }
+      }
+    })
+    await flush()
+    storage.setItem.mockClear()
+
+    route.query = { unit: '2', layout: 'free', campaign: 'handoff' }
+    await flush()
+    expect(graphState.state.unit).toBe(2)
+    expect(JSON.parse(values.get('relationship-diagram:view:work-b') ?? '{}')).toEqual({ unit: 5 })
+    expect(storage.setItem).not.toHaveBeenCalled()
+
+    activeWorkKey.value = 'work-c'
+    await flush()
+    expect(graphState.state.unit).toBe(2)
+    expect(JSON.parse(values.get('relationship-diagram:view:work-b') ?? '{}')).toEqual({ unit: 5 })
+    expect(JSON.parse(values.get('relationship-diagram:view:work-c') ?? '{}')).toEqual({ unit: 4 })
+  })
+
+  it('preserves a new work raw stored unit until that work total becomes ready', async () => {
+    const { graphState, activeWorkKey, route, total, values } = mountState({
+      workKey: 'work-a',
+      totalUnits: 3,
+      storedByWork: {
+        'work-a': { unit: 2 },
+        'work-b': { unit: 8 }
+      }
+    })
+    await flush()
+
+    total.value = undefined
+    route.query = { campaign: 'reader' }
+    activeWorkKey.value = 'work-b'
+    await flush()
+
+    expect(graphState.state.unit).toBe(8)
+    expect(route.query).toEqual({ campaign: 'reader' })
+    expect(JSON.parse(values.get('relationship-diagram:view:work-b') ?? '{}')).toEqual({ unit: 8 })
+
+    total.value = 6
+    await flush()
+
+    expect(graphState.state.unit).toBe(6)
+    expect(route.query).toEqual({ campaign: 'reader', unit: '6', layout: 'faction' })
+    expect(JSON.parse(values.get('relationship-diagram:view:work-b') ?? '{}')).toEqual({ unit: 8 })
   })
 })
 
@@ -307,12 +362,12 @@ describe('public work graph page', () => {
     }),
     GraphToolbar: defineComponent({
       name: 'GraphToolbar',
-      props: ['characterCount', 'relationshipCount', 'layoutMode'],
+      props: ['search', 'characterCount', 'relationshipCount', 'layoutMode'],
       emits: [
         'update:search', 'update:faction-keys', 'update:relationship-types',
         'update:layout-mode', 'select-character', 'clear-focus'
       ],
-      template: '<div data-graph-toolbar :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
+      template: '<div data-graph-toolbar :data-search="search" :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
     })
   }
 
@@ -346,6 +401,21 @@ describe('public work graph page', () => {
     try {
       const wrapper = await mountSuspended(WorkPage, {
         route: '/works/invalid-work',
+        global: { stubs: quietStubs }
+      })
+
+      expect(wrapper.text()).toContain('关系数据无法识别')
+      expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('rejects a valid graph payload that belongs to a different route slug', async () => {
+    const unregister = registerEndpoint('/api/works/other-work/graph', () => fictionalWork)
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        route: '/works/other-work',
         global: { stubs: quietStubs }
       })
 
@@ -402,6 +472,44 @@ describe('public work graph page', () => {
       expect(wrapper.findAll('a[href="/"]').some(link => link.text().includes('返回作品目录'))).toBe(true)
     } finally {
       unregister()
+    }
+  })
+
+  it('fetches and isolates a new graph when the slug changes on the mounted page', async () => {
+    const nextWork = {
+      ...fictionalWork,
+      work: {
+        ...fictionalWork.work,
+        id: 'work-paper-city',
+        slug: 'paper-city',
+        title: 'Paper City'
+      },
+      revision: { id: 'revision-2', version: 2 }
+    }
+    const unregisterA = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    const unregisterB = registerEndpoint('/api/works/paper-city/graph', () => nextWork)
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      const toolbar = wrapper.findComponent(quietStubs.GraphToolbar)
+      toolbar.vm.$emit('select-character', 'cato')
+      await flush()
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
+      expect(wrapper.get('[data-graph-toolbar]').attributes('data-search')).toBe('Cato Rusk')
+
+      await wrapper.vm.$router.push('/works/paper-city?unit=2')
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-projected-graph]').attributes('data-work-slug')).toBe('paper-city')
+      })
+
+      expect(wrapper.text()).toContain('Paper City')
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
+      expect(wrapper.get('[data-graph-toolbar]').attributes('data-search')).toBe('')
+    } finally {
+      unregisterA()
+      unregisterB()
     }
   })
 })

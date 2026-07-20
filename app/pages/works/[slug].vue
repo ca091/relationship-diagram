@@ -10,19 +10,24 @@ const slug = computed(() => {
   return typeof value === 'string' ? value : ''
 })
 
-const { data, error, status, refresh } = await useFetch<unknown>(
-  () => `/api/works/${encodeURIComponent(slug.value)}/graph`,
-  { key: `public-work-graph:${slug.value}` }
-)
+const graphRequest = computed(() => `/api/works/${encodeURIComponent(slug.value)}/graph`)
+const graphFetchKey = computed(() => `public-work-graph:${slug.value}`)
+const { data, error, status, refresh } = await useFetch<unknown>(graphRequest, {
+  key: graphFetchKey
+})
 
 const parsedGraph = computed(() => workGraphSchema.safeParse(data.value))
-const graph = computed(() => parsedGraph.value.success ? parsedGraph.value.data : undefined)
-const invalidPayload = computed(() => status.value === 'success' && !parsedGraph.value.success)
+const graph = computed(() => (
+  parsedGraph.value.success && parsedGraph.value.data.work.slug === slug.value
+    ? parsedGraph.value.data
+    : undefined
+))
+const invalidPayload = computed(() => status.value === 'success' && data.value !== undefined && !graph.value)
 const notFound = computed(() => {
   const value = error.value as { statusCode?: number, status?: number } | null
   return value?.statusCode === 404 || value?.status === 404
 })
-const totalUnits = computed(() => graph.value?.work.totalUnits ?? 1)
+const totalUnits = computed(() => graph.value?.work.totalUnits)
 const view = useGraphViewState(slug, totalUnits)
 const characterSearch = ref('')
 const selectedKey = ref<string>()
