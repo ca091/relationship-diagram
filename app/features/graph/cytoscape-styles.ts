@@ -71,8 +71,7 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
   {
     selector: 'edge.is-directed',
     style: {
-      'target-arrow-shape': 'triangle',
-      'target-arrow-color': '#94a3b8'
+      'target-arrow-shape': 'triangle'
     }
   },
   { selector: '.is-historical', style: { opacity: 0.55 } },

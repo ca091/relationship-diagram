@@ -149,13 +149,23 @@ describe('toCytoscapeElements', () => {
 
   it('initializes a valid headless Cytoscape graph from the adapter output', () => {
     const elements = toCytoscapeElements(projectedWork(), { layoutMode: 'faction' })
-    const graph = cytoscape({ headless: true, elements, style: cytoscapeStyles })
+    const graph = cytoscape({
+      headless: true,
+      styleEnabled: true,
+      elements,
+      style: cytoscapeStyles
+    })
 
     try {
+      const directedRelationship = graph.getElementById('relationship:aria:enemy:cato')
+
       expect(graph.elements()).toHaveLength(elements.length)
       expect(graph.getElementById('relationship:aria:friend:borin').source().id()).toBe('character:aria')
       expect(graph.getElementById('relationship:aria:friend:borin').target().id()).toBe('character:borin')
       expect(graph.getElementById('character:aria').parent().id()).toBe('faction:wardens')
+      expect(directedRelationship.style('target-arrow-color')).toBe(directedRelationship.style('line-color'))
+      directedRelationship.addClass('is-muted is-selected')
+      expect(directedRelationship.style('opacity')).toBe('1')
     } finally {
       graph.destroy()
     }
