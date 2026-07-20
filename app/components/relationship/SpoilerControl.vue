@@ -24,7 +24,14 @@ const docketLabel = computed(() => (
 
 const updateUnit = (value: number | number[] | undefined) => {
   const next = Array.isArray(value) ? value[0] : value
-  if (typeof next === 'number') emit('update:unit', next)
+  if (typeof next === 'number' && Number.isFinite(next)) {
+    emit('update:unit', Math.min(props.totalUnits, Math.max(1, Math.round(next))))
+  }
+}
+
+const updateRange = (event: Event) => {
+  const target = event.currentTarget
+  if (target instanceof HTMLInputElement) updateUnit(target.valueAsNumber)
 }
 
 const handleModalOpen = (open: boolean) => {
@@ -45,16 +52,17 @@ const handleModalOpen = (open: boolean) => {
 
     <div v-if="mode === 'progress'" class="spoiler-docket__progress">
       <label for="story-progress">阅读进度</label>
-      <USlider
+      <input
         id="story-progress"
-        :model-value="unit"
+        class="spoiler-docket__slider"
+        type="range"
+        :value="unit"
         :min="1"
         :max="totalUnits"
         :step="1"
-        color="primary"
         aria-label="阅读进度"
-        @update:model-value="updateUnit"
-      />
+        @input="updateRange"
+      >
       <UInputNumber
         :model-value="unit"
         :min="1"
@@ -168,6 +176,25 @@ const handleModalOpen = (open: boolean) => {
   color: #334155;
   font-size: 0.78rem;
   white-space: nowrap;
+}
+
+.spoiler-docket__slider {
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.spoiler-docket__slider:focus-visible {
+  border-radius: 0.25rem;
+  outline: 3px solid rgb(37 99 235 / 28%);
+  outline-offset: 3px;
+}
+
+.spoiler-docket__slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .spoiler-docket__actions {

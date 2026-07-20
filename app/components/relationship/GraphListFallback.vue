@@ -6,6 +6,7 @@ import type { GraphSelection } from '../../features/graph/selection'
 
 const props = defineProps<{
   graph: ProjectedGraph
+  unitType: 'episode' | 'chapter'
   selection?: GraphSelection
 }>()
 
@@ -16,6 +17,7 @@ const characterNames = computed(() => new Map(
 ))
 
 const endpointName = (key: string) => characterNames.value.get(key) ?? '未知人物'
+const unitName = computed(() => props.unitType === 'episode' ? '集' : '章')
 </script>
 
 <template>
@@ -46,7 +48,7 @@ const endpointName = (key: string) => characterNames.value.get(key) ?? '未知�
               <strong>{{ character.name }}</strong>
               <small v-if="character.aliases.length">{{ character.aliases.join('、') }}</small>
             </span>
-            <span>第 {{ character.introducedAt }} 单元出现</span>
+            <span>第 {{ character.introducedAt }} {{ unitName }}出现</span>
           </button>
         </li>
       </ul>
@@ -73,11 +75,11 @@ const endpointName = (key: string) => characterNames.value.get(key) ?? '未知�
               <strong>{{ relationship.label }}</strong>
               <small>
                 {{ endpointName(relationship.sourceKey) }}
-                {{ relationship.directed ? '→' : '↔' }}
+                {{ relationship.directed ? '→' : '—' }}
                 {{ endpointName(relationship.targetKey) }}
               </small>
             </span>
-            <span>第 {{ relationship.revealedAt }} 单元可知</span>
+            <span>第 {{ relationship.revealedAt }} {{ unitName }}可知</span>
           </button>
         </li>
       </ul>

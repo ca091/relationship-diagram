@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import GraphDetailsDrawer from '../../components/relationship/GraphDetailsDrawer.vue'
 import GraphListFallback from '../../components/relationship/GraphListFallback.vue'
@@ -38,9 +38,12 @@ const characterSearch = ref('')
 const selection = ref<GraphSelection>()
 const selectedKey = computed(() => selection.value?.key)
 const displayMode = ref<'graph' | 'list'>('graph')
+const workPage = ref<HTMLElement>()
+let selectionTrigger: HTMLElement | undefined
 
 watch(slug, () => {
   selection.value = undefined
+  selectionTrigger = undefined
   characterSearch.value = ''
   displayMode.value = 'graph'
 }, { flush: 'sync' })
@@ -65,15 +68,41 @@ const projectedGraph = computed(() => (
   graph.value ? projectGraph(graph.value, projectionState.value) : undefined
 ))
 
+const restoreSelectionFocus = async () => {
+  await nextTick()
+  const trigger = selectionTrigger
+  selectionTrigger = undefined
+  const triggerStyle = trigger?.isConnected ? getComputedStyle(trigger) : undefined
+  const target = trigger?.isConnected
+    && triggerStyle?.display !== 'none'
+    && triggerStyle?.visibility !== 'hidden'
+    ? trigger
+    : workPage.value?.querySelector<HTMLElement>(
+        displayMode.value === 'list' ? '[data-view-list]' : '[data-view-graph]'
+      )
+  target?.focus()
+}
+
+const captureSelectionTrigger = () => {
+  const activeElement = document.activeElement
+  if (activeElement instanceof HTMLElement && activeElement !== document.body) {
+    selectionTrigger = activeElement
+  }
+}
+
 watch([projectedGraph, selection], ([projected, selected]) => {
   if (!projected || !selected) return
   const remainsVisible = selected.kind === 'character'
     ? projected.characters.some(character => character.key === selected.key)
     : projected.relationships.some(relationship => relationship.key === selected.key)
-  if (!remainsVisible) selection.value = undefined
+  if (!remainsVisible) {
+    selection.value = undefined
+    void restoreSelectionFocus()
+  }
 }, { flush: 'sync' })
 
 const handleCharacterSelection = (key: string) => {
+  captureSelectionTrigger()
   selection.value = { kind: 'character', key }
   view.setFocusCharacter(key)
   const character = safeUnfocusedGraph.value?.characters.find(item => item.key === key)
@@ -81,6 +110,7 @@ const handleCharacterSelection = (key: string) => {
 }
 
 const handleRelationshipSelection = (key: string) => {
+  captureSelectionTrigger()
   selection.value = { kind: 'relationship', key }
 }
 
@@ -91,6 +121,7 @@ const handleGraphSelection = (selected: GraphSelection) => {
 
 const closeDetails = () => {
   selection.value = undefined
+  void restoreSelectionFocus()
 }
 
 const clearFocus = () => {
@@ -113,7 +144,7 @@ useSeoMeta({
 </script>
 
 <template>
-  <main class="work-page">
+  <main ref="workPage" class="work-page">
     <nav class="work-page__crumb" aria-label="面包屑">
       <NuxtLink to="/">公开作品</NuxtLink>
       <span aria-hidden="true">/</span>
@@ -230,6 +261,7 @@ useSeoMeta({
             <GraphListFallback
               v-else
               :graph="projectedGraph"
+              :unit-type="graph.work.unitType"
               :selection="selection"
               @select="handleGraphSelection"
             />

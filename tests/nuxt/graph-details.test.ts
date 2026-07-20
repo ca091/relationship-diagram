@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import GraphDetailsDrawer from '../../app/components/relationship/GraphDetailsDrawer.vue'
 import GraphListFallback from '../../app/components/relationship/GraphListFallback.vue'
+import { publicCharacterDetailSchema } from '../../app/features/graph/public-detail.schema'
 import { projectGraph } from '../../app/features/graph/projection'
 import { fictionalWork } from '../fixtures/fictional-work'
 
@@ -40,17 +41,24 @@ const relationshipDetail = {
   target: { key: 'borin', name: 'Borin Hale' }
 } as const
 
-const mountDrawer = (props: Record<string, unknown>) => mount(GraphDetailsDrawer, {
-  props: { slug: 'the-signal', unitType: 'episode', ...props },
-  global: {
-    stubs: {
-      UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
-      UIcon: true
+const mountedDrawers: ReturnType<typeof mount>[] = []
+const mountDrawer = (props: Record<string, unknown>) => {
+  const wrapper = mount(GraphDetailsDrawer, {
+    attachTo: document.body,
+    props: { slug: 'the-signal', unitType: 'episode', ...props },
+    global: {
+      stubs: {
+        UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+        UIcon: true
+      }
     }
-  }
-})
+  })
+  mountedDrawers.push(wrapper)
+  return wrapper
+}
 
 afterEach(() => {
+  for (const wrapper of mountedDrawers.splice(0)) wrapper.unmount()
   vi.unstubAllGlobals()
 })
 
@@ -82,6 +90,38 @@ describe('GraphDetailsDrawer', () => {
     expect(wrapper.html()).not.toContain('v-html')
   })
 
+  it('moves focus to the labelled heading on open and every selection change', async () => {
+    const request = vi.fn()
+      .mockResolvedValueOnce(characterDetail)
+      .mockResolvedValueOnce(relationshipDetail)
+    vi.stubGlobal('$fetch', request)
+
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
+    const heading = wrapper.get('[data-detail-heading]')
+    expect(document.activeElement).toBe(heading.element)
+    expect(heading.text()).toContain('Aria Venn')
+
+    ;(wrapper.get('[data-close-details]').element as HTMLElement).focus()
+    await wrapper.setProps({ selection: { kind: 'relationship', key: 'aria:friend:borin' } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Trusted allies'))
+
+    expect(document.activeElement).toBe(wrapper.get('[data-detail-heading]').element)
+    expect(wrapper.get('[data-detail-heading]').text()).toContain('Trusted allies')
+  })
+
+  it('emits close when Escape is pressed inside the non-modal region', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(characterDetail))
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+    await vi.waitFor(() => expect(document.activeElement).toBe(
+      wrapper.get('[data-detail-heading]').element
+    ))
+
+    await wrapper.get('[data-detail-heading]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.get('[data-graph-details]').attributes('aria-modal')).toBeUndefined()
+  })
+
   it('ignores a stale character response after relationship selection changes', async () => {
     const characterRequest = deferred<typeof characterDetail>()
     const relationshipRequest = deferred<typeof relationshipDetail>()
@@ -99,7 +139,8 @@ describe('GraphDetailsDrawer', () => {
     characterRequest.resolve(characterDetail)
     await flush()
 
-    expect(wrapper.text()).toContain('Aria Venn ↔ Borin Hale')
+    expect(wrapper.text()).toContain('Aria Venn — Borin Hale')
+    expect(wrapper.text()).toContain('无方向')
     expect(wrapper.text()).not.toContain('The Scout')
     expect(wrapper.findAll('a')).toHaveLength(0)
     expect(wrapper.text()).toContain('尚未提供可核验来源')
@@ -146,6 +187,7 @@ describe('GraphListFallback', () => {
     const wrapper = mount(GraphListFallback, {
       props: {
         graph,
+        unitType: 'episode',
         selection: { kind: 'relationship', key: 'aria:friend:borin' }
       }
     })
@@ -157,6 +199,8 @@ describe('GraphListFallback', () => {
     expect(relationship.attributes('aria-label')).toContain('Aria Venn')
     expect(relationship.attributes('aria-label')).toContain('Borin Hale')
     expect(relationship.attributes('aria-pressed')).toBe('true')
+    expect(relationship.text()).toContain('Aria Venn — Borin Hale')
+    expect(relationship.text()).toContain('第 2 集可知')
 
     await wrapper.get('[data-character-key="aria"]').trigger('click')
     expect(wrapper.emitted('select')?.[0]).toEqual([{ kind: 'character', key: 'aria' }])
@@ -170,9 +214,24 @@ describe('GraphListFallback', () => {
     const graph = projectGraph(fictionalWork, {
       mode: 'progress', unit: 1, factionKeys: ['freefolk']
     })
-    const wrapper = mount(GraphListFallback, { props: { graph } })
+    const wrapper = mount(GraphListFallback, { props: { graph, unitType: 'chapter' } })
 
     expect(wrapper.text()).toContain('当前筛选没有可列出的人物')
     expect(wrapper.text()).toContain('当前没有可列出的关系')
+  })
+})
+
+describe('public detail payload invariants', () => {
+  it('requires an optional faction to match the character faction key', () => {
+    expect(publicCharacterDetailSchema.safeParse(characterDetail).success).toBe(true)
+    expect(publicCharacterDetailSchema.safeParse({
+      ...characterDetail,
+      faction: { ...characterDetail.faction, key: 'freefolk' }
+    }).success).toBe(false)
+    expect(publicCharacterDetailSchema.safeParse({
+      ...characterDetail,
+      character: { ...characterDetail.character, factionKey: undefined },
+      faction: characterDetail.faction
+    }).success).toBe(false)
   })
 })

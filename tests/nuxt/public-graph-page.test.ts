@@ -520,6 +520,27 @@ describe('SpoilerControl', () => {
     await wrapper.get('[data-confirm-full]').trigger('click')
     expect(wrapper.emitted('confirm-full')).toHaveLength(1)
   })
+
+  it('puts the accessible name on the real focusable range and supports keyboard updates', async () => {
+    const wrapper = mount(SpoilerControl, {
+      props: {
+        mode: 'progress', unit: 2, totalUnits: 4, unitType: 'episode', confirmationPending: false
+      },
+      global: {
+        stubs: {
+          UButton: { template: '<button><slot /></button>' },
+          UInputNumber: true,
+          UModal: true
+        }
+      }
+    })
+    const range = wrapper.get('input[type="range"]')
+
+    expect(range.attributes('aria-label')).toBe('阅读进度')
+    expect(range.attributes('aria-label')).not.toBe('Thumb')
+    await range.setValue('3')
+    expect(wrapper.emitted('update:unit')?.at(-1)).toEqual([3])
+  })
 })
 
 describe('public work graph page', () => {
@@ -685,6 +706,81 @@ describe('public work graph page', () => {
       wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
       await flush()
       expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('focuses real details and restores the initiating semantic-list item on Escape and close', async () => {
+    const unregisterGraph = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    const unregisterCharacter = registerEndpoint('/api/works/the-signal/characters/aria', () => ({
+      schemaVersion: 1,
+      work: { slug: 'the-signal', title: 'The Signal' },
+      revision: fictionalWork.revision,
+      character: fictionalWork.characters[0],
+      faction: fictionalWork.factions[0]
+    }))
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        attachTo: document.body,
+        route: '/works/the-signal?unit=2',
+        global: {
+          stubs: {
+            SpoilerControl: quietStubs.SpoilerControl,
+            GraphToolbar: quietStubs.GraphToolbar
+          }
+        }
+      })
+      await wrapper.get('[data-view-list]').trigger('click')
+      const characterButton = wrapper.get('[data-character-key="aria"]')
+      ;(characterButton.element as HTMLElement).focus()
+      await characterButton.trigger('click')
+      await vi.waitFor(() => expect(document.activeElement).toBe(
+        wrapper.get('[data-detail-heading]').element
+      ))
+
+      await wrapper.get('[data-detail-heading]').trigger('keydown', { key: 'Escape' })
+      await vi.waitFor(() => expect(document.activeElement).toBe(characterButton.element))
+
+      const relationshipButton = wrapper.get('[data-relationship-key="aria:friend:borin"]')
+      ;(characterButton.element as HTMLElement).focus()
+      await characterButton.trigger('click')
+      await vi.waitFor(() => expect(wrapper.get('[data-detail-heading]').text()).toContain('Aria Venn'))
+      ;(relationshipButton.element as HTMLElement).focus()
+      await relationshipButton.trigger('click')
+      await vi.waitFor(() => expect(document.activeElement).toBe(
+        wrapper.get('[data-detail-heading]').element
+      ))
+      expect(wrapper.get('[data-detail-heading]').text()).toBe('关系档案')
+      await wrapper.get('[data-close-details]').trigger('click')
+      await vi.waitFor(() => expect(document.activeElement).toBe(relationshipButton.element))
+    } finally {
+      unregisterGraph()
+      unregisterCharacter()
+    }
+  })
+
+  it('uses the active view switch as a safe focus fallback when projection removes the trigger', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        attachTo: document.body,
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      await wrapper.get('[data-view-list]').trigger('click')
+      const list = wrapper.findComponent(quietStubs.GraphListFallback)
+      const trigger = document.createElement('button')
+      wrapper.element.append(trigger)
+      trigger.focus()
+      list.vm.$emit('select', { kind: 'relationship', key: 'aria:enemy:cato' })
+      await flush()
+      trigger.remove()
+
+      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      await vi.waitFor(() => expect(document.activeElement).toBe(
+        wrapper.get('[data-view-list]').element
+      ))
     } finally {
       unregister()
     }

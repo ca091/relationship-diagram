@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import {
   publicCharacterDetailSchema,
@@ -24,6 +24,7 @@ const status = ref<DetailStatus>('idle')
 const characterDetail = ref<PublicCharacterDetail>()
 const relationshipDetail = ref<PublicRelationshipDetail>()
 const retryCount = ref(0)
+const detailHeading = ref<HTMLElement>()
 let requestSequence = 0
 
 const relationTypeLabels: Record<RelationshipType, string> = {
@@ -42,6 +43,16 @@ const headingId = computed(() => {
   return `graph-detail-${props.selection?.kind ?? 'none'}-${key}`.replace(/[^a-zA-Z0-9_-]/g, '-')
 })
 const unitName = computed(() => props.unitType === 'episode' ? '集' : '章')
+const detailHeadingText = computed(() => {
+  if (props.selection?.kind === 'character') {
+    return characterDetail.value
+      ? `人物档案：${characterDetail.value.character.name}`
+      : '人物档案'
+  }
+  return relationshipDetail.value
+    ? `关系档案：${relationshipDetail.value.relationship.label}`
+    : '关系档案'
+})
 
 const endpointFor = (selection: GraphSelection) => {
   const collection = selection.kind === 'character' ? 'characters' : 'relationships'
@@ -104,6 +115,16 @@ watch(
   { immediate: true }
 )
 
+watch(
+  () => [props.selection?.kind, props.selection?.key] as const,
+  async ([kind, key]) => {
+    if (!kind || !key) return
+    await nextTick()
+    detailHeading.value?.focus()
+  },
+  { immediate: true, flush: 'post' }
+)
+
 const retry = () => {
   retryCount.value += 1
 }
@@ -117,12 +138,18 @@ const retry = () => {
     role="region"
     :aria-labelledby="headingId"
     aria-live="polite"
+    @keydown.esc.stop.prevent="emit('close')"
   >
     <header class="graph-details__header">
       <div>
         <p>公开版本 · Entity record</p>
-        <h2 :id="headingId">
-          {{ selection.kind === 'character' ? '人物档案' : '关系档案' }}
+        <h2
+          :id="headingId"
+          ref="detailHeading"
+          data-detail-heading
+          tabindex="-1"
+        >
+          {{ detailHeadingText }}
         </h2>
       </div>
       <UButton
@@ -208,7 +235,7 @@ const retry = () => {
         <h3>{{ relationshipDetail.relationship.label }}</h3>
         <p>
           {{ relationshipDetail.source.name }}
-          {{ relationshipDetail.relationship.directed ? '→' : '↔' }}
+          {{ relationshipDetail.relationship.directed ? '→' : '—' }}
           {{ relationshipDetail.target.name }}
         </p>
       </div>
@@ -222,7 +249,7 @@ const retry = () => {
         </div>
         <div>
           <dt>关系方向</dt>
-          <dd>{{ relationshipDetail.relationship.directed ? '有方向' : '双向' }}</dd>
+          <dd>{{ relationshipDetail.relationship.directed ? '有方向' : '无方向' }}</dd>
         </div>
         <div>
           <dt>活跃时间</dt>
@@ -249,6 +276,8 @@ const retry = () => {
 
 <style scoped>
 .graph-details {
+  --drawer-safe-area-bottom: 0px;
+
   position: relative;
   display: flex;
   min-width: 0;
@@ -375,6 +404,8 @@ const retry = () => {
 
 @media (max-width: 48rem) {
   .graph-details {
+    --drawer-safe-area-bottom: env(safe-area-inset-bottom);
+
     position: fixed;
     z-index: 40;
     inset: auto 0 0;
@@ -383,6 +414,7 @@ const retry = () => {
     border-left: 0;
     box-shadow: 0 -18px 45px rgb(23 32 51 / 18%);
     overscroll-behavior: contain;
+    padding-bottom: var(--drawer-safe-area-bottom);
   }
 }
 

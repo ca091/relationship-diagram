@@ -20,9 +20,10 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
   const graph = page.locator('[data-relationship-graph]')
   await expect(graph).toBeVisible()
   await graph.evaluate((element) => { element.setAttribute('data-e2e-instance', 'stable') })
-  const progressInput = page.getByRole('spinbutton', { name: '当前进度' })
-  await progressInput.focus()
-  await progressInput.press('ArrowUp')
+  const progressSlider = page.getByRole('slider', { name: '阅读进度' })
+  await expect(page.getByRole('slider', { name: 'Thumb' })).toHaveCount(0)
+  await progressSlider.focus()
+  await progressSlider.press('ArrowRight')
   await expect(page.getByText('进度 2', { exact: true })).toBeVisible()
   await expect(graph).toHaveAttribute('data-e2e-instance', 'stable')
 
@@ -34,18 +35,28 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
   const details = page.locator('[data-graph-details]')
   await expect(details).toContainText(fixture.character)
   await expect(details).toContainText('巡查员')
+  await expect(page.getByRole('heading', { name: new RegExp(`人物档案.*${fixture.character}`) })).toBeFocused()
 
-  await page.getByRole('button', { name: '关闭详情' }).click()
-  await page.getByRole('button', { name: new RegExp(`查看 ${fixture.character} 与 周砚 的关系`) }).click()
+  await page.keyboard.press('Escape')
+  await expect(characterButton).toBeFocused()
+  const relationshipButton = page.getByRole('button', {
+    name: new RegExp(`查看 ${fixture.character} 与 周砚 的关系`)
+  })
+  await relationshipButton.focus()
+  await relationshipButton.press('Enter')
   await expect(details).toContainText(fixture.relationship)
   await expect(details).toContainText('当前公开版本尚未提供可核验来源')
   await expect(details.locator('a')).toHaveCount(0)
 
   const position = await details.evaluate(element => getComputedStyle(element).position)
-  if (testInfo.project.name.includes('mobile')) expect(position).toBe('fixed')
+  if (testInfo.project.name.includes('mobile')) {
+    expect(position).toBe('fixed')
+    await expect(details).toHaveCSS('--drawer-safe-area-bottom', /.+/)
+  }
   else expect(position).toBe('relative')
 
   await page.getByRole('button', { name: '关闭详情' }).click()
+  await expect(relationshipButton).toBeFocused()
   await page.getByRole('button', { name: '查看完整关系' }).click()
   await expect(page.getByRole('dialog')).toContainText('确认显示完整关系？')
   await expect(page.getByText('进度 2', { exact: true })).toBeVisible()

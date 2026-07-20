@@ -22,6 +22,25 @@ export const publicCharacterDetailSchema = z.object({
   revision: revisionReferenceSchema,
   character: characterSchema,
   faction: factionSchema.optional()
+}).superRefine((detail, context) => {
+  if (!detail.faction) return
+
+  if (!detail.character.factionKey) {
+    context.addIssue({
+      code: 'custom',
+      path: ['faction'],
+      message: 'Faction is not allowed when character has no factionKey'
+    })
+    return
+  }
+
+  if (detail.faction.key !== detail.character.factionKey) {
+    context.addIssue({
+      code: 'custom',
+      path: ['faction', 'key'],
+      message: 'Faction does not match character factionKey'
+    })
+  }
 })
 
 export const publicRelationshipDetailSchema = z.object({
