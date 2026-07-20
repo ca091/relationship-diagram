@@ -38,10 +38,6 @@ export interface GraphViewStateOptions {
 
 interface PersistedGraphViewState {
   unit?: unknown
-  focusCharacterKey?: unknown
-  layoutMode?: unknown
-  relationshipTypes?: unknown
-  factionKeys?: unknown
 }
 
 const storagePrefix = 'relationship-diagram:view:'
@@ -109,7 +105,8 @@ export function useGraphViewState(
   })
   const fullModeConfirmationPending = ref(false)
   const mounted = ref(false)
-  let syncingFromRoute = false
+  let preferredProgressUnit = state.unit
+  let querySyncGeneration = 0
 
   const activeStorage = () => {
     if (options.storage !== undefined) return options.storage
@@ -118,19 +115,18 @@ export function useGraphViewState(
 
   const storageKey = computed(() => `${storagePrefix}${toValue(workKey)}`)
 
-  const persistProgressState = () => {
-    if (!mounted.value) return
-    activeStorage()?.setItem(storageKey.value, JSON.stringify({
-      unit: state.unit,
-      ...(state.focusCharacterKey ? { focusCharacterKey: state.focusCharacterKey } : {}),
-      layoutMode: state.layoutMode,
-      relationshipTypes: state.relationshipTypes,
-      factionKeys: state.factionKeys
-    }))
+  const readStoredUnit = () => {
+    const stored = parseStoredState(activeStorage()?.getItem(storageKey.value) ?? null)
+    return positiveInteger(stored.unit)
   }
 
-  const syncQuery = async () => {
-    if (!mounted.value || syncingFromRoute) return
+  const persistProgressUnit = () => {
+    if (!mounted.value || state.mode !== 'progress') return
+    activeStorage()?.setItem(storageKey.value, JSON.stringify({ unit: state.unit }))
+  }
+
+  const syncQuery = async (generation: number) => {
+    if (!mounted.value || generation !== querySyncGeneration) return
 
     const nextQuery: Record<string, QueryValue> = {
       ...route.query,
@@ -152,88 +148,96 @@ export function useGraphViewState(
     await router.replace({ query: nextQuery })
   }
 
+  const scheduleQuerySync = () => {
+    const generation = ++querySyncGeneration
+    queueMicrotask(() => {
+      if (generation === querySyncGeneration) void syncQuery(generation)
+    })
+  }
+
   const applyRouteQuery = () => {
     const unit = positiveInteger(firstQueryValue(route.query.unit))
     const focus = firstQueryValue(route.query.focus)
     const layout = firstQueryValue(route.query.layout)
-    syncingFromRoute = true
-    try {
-      if (unit !== undefined) state.unit = boundedUnit(unit, toValue(totalUnits))
-      state.focusCharacterKey = validKey(focus) ? focus.trim() : undefined
-      if (layout === 'faction' || layout === 'free') state.layoutMode = layout
-    } finally {
-      syncingFromRoute = false
+
+    if (unit !== undefined) {
+      preferredProgressUnit = boundedUnit(unit, toValue(totalUnits))
+      state.unit = preferredProgressUnit
+      persistProgressUnit()
+    } else {
+      state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
     }
+    state.focusCharacterKey = validKey(focus) ? focus.trim() : undefined
+    state.layoutMode = layout === 'free' ? 'free' : 'faction'
+    // Normalization must run even if invalid input resolves to the existing state.
+    scheduleQuerySync()
+  }
+
+  const resetForWork = (loadStorage: boolean) => {
+    // Invalidate canonicalization queued for the previous work before its key changes.
+    querySyncGeneration++
+    const routeUnitValue = positiveInteger(firstQueryValue(route.query.unit))
+    const routeFocusValue = firstQueryValue(route.query.focus)
+    const routeLayoutValue = firstQueryValue(route.query.layout)
+    const storedUnit = loadStorage ? readStoredUnit() : undefined
+
+    preferredProgressUnit = routeUnitValue === undefined
+      ? storedUnit ?? 1
+      : boundedUnit(routeUnitValue, toValue(totalUnits))
+    state.mode = 'progress'
+    state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
+    state.focusCharacterKey = validKey(routeFocusValue) ? routeFocusValue.trim() : undefined
+    state.layoutMode = routeLayoutValue === 'free' ? 'free' : 'faction'
+    state.relationshipTypes = []
+    state.factionKeys = []
+    fullModeConfirmationPending.value = false
+
+    if (routeUnitValue !== undefined) persistProgressUnit()
+    scheduleQuerySync()
   }
 
   onMounted(() => {
-    const stored = parseStoredState(activeStorage()?.getItem(storageKey.value) ?? null)
-    const queryHasUnit = routeUnit !== undefined
-    const queryHasFocus = validKey(routeFocus)
-    const queryHasLayout = routeLayout === 'faction' || routeLayout === 'free'
-
-    if (!queryHasUnit) {
-      const unit = positiveInteger(stored.unit)
-      if (unit !== undefined) state.unit = boundedUnit(unit, toValue(totalUnits))
-    }
-    if (!queryHasFocus && validKey(stored.focusCharacterKey)) {
-      state.focusCharacterKey = stored.focusCharacterKey.trim()
-    }
-    if (!queryHasLayout && (stored.layoutMode === 'faction' || stored.layoutMode === 'free')) {
-      state.layoutMode = stored.layoutMode
-    }
-    if (Array.isArray(stored.relationshipTypes)) {
-      state.relationshipTypes = uniqueRelationshipTypes(stored.relationshipTypes)
-    }
-    if (Array.isArray(stored.factionKeys)) {
-      state.factionKeys = uniqueKeys(stored.factionKeys)
-    }
-
-    // Full mode and an open confirmation are deliberately never restored.
-    state.mode = 'progress'
-    fullModeConfirmationPending.value = false
     mounted.value = true
-    persistProgressState()
-    void syncQuery()
+    resetForWork(true)
   })
 
   watch(() => toValue(totalUnits), (total) => {
-    state.unit = boundedUnit(state.unit, total)
+    state.unit = boundedUnit(preferredProgressUnit, total)
+    scheduleQuerySync()
   })
 
   watch(
-    () => [route.query.unit, route.query.focus, route.query.layout] as const,
-    applyRouteQuery
+    () => toValue(workKey),
+    () => resetForWork(mounted.value),
+    { flush: 'sync' }
   )
 
   watch(
-    () => [
-      state.unit,
-      state.focusCharacterKey,
-      state.layoutMode,
-      ...state.relationshipTypes,
-      '|',
-      ...state.factionKeys
-    ],
-    () => {
-      persistProgressState()
-      void syncQuery()
-    }
+    () => [route.query.unit, route.query.focus, route.query.layout] as const,
+    applyRouteQuery,
+    { flush: 'sync' }
   )
 
   const setUnit = (unit: number) => {
     if (!Number.isFinite(unit)) return
-    state.unit = boundedUnit(unit, toValue(totalUnits))
+    preferredProgressUnit = boundedUnit(unit, toValue(totalUnits))
+    state.unit = preferredProgressUnit
+    persistProgressUnit()
+    scheduleQuerySync()
   }
 
   const setFocusCharacter = (key?: string) => {
     state.focusCharacterKey = validKey(key) ? key.trim() : undefined
+    scheduleQuerySync()
   }
 
   const clearFocus = () => setFocusCharacter()
 
   const setLayoutMode = (mode: PublicGraphState['layoutMode']) => {
-    if (mode === 'faction' || mode === 'free') state.layoutMode = mode
+    if (mode === 'faction' || mode === 'free') {
+      state.layoutMode = mode
+      scheduleQuerySync()
+    }
   }
 
   const setRelationshipTypes = (types: readonly unknown[]) => {
@@ -261,7 +265,10 @@ export function useGraphViewState(
   const returnToProgress = () => {
     state.mode = 'progress'
     fullModeConfirmationPending.value = false
-    state.unit = boundedUnit(state.unit, toValue(totalUnits))
+    state.unit = boundedUnit(preferredProgressUnit, toValue(totalUnits))
+    preferredProgressUnit = state.unit
+    persistProgressUnit()
+    scheduleQuerySync()
   }
 
   return {

@@ -38,12 +38,14 @@ const mountState = ({
   workKey = 'the-signal',
   totalUnits = 4,
   query = {},
-  stored
+  stored,
+  storedByWork
 }: {
   workKey?: string
   totalUnits?: number
   query?: Record<string, string | undefined>
   stored?: Record<string, unknown>
+  storedByWork?: Record<string, Record<string, unknown>>
 } = {}) => {
   const route = reactive({ query: { ...query } })
   const replace = vi.fn(async ({ query: nextQuery }: { query: Record<string, unknown> }) => {
@@ -51,21 +53,25 @@ const mountState = ({
   })
   const values = new Map<string, string>()
   if (stored) values.set(`relationship-diagram:view:${workKey}`, JSON.stringify(stored))
+  for (const [key, value] of Object.entries(storedByWork ?? {})) {
+    values.set(`relationship-diagram:view:${key}`, JSON.stringify(value))
+  }
   const storage = {
     getItem: vi.fn((key: string) => values.get(key) ?? null),
     setItem: vi.fn((key: string, value: string) => values.set(key, value))
   }
   const total = ref(totalUnits)
+  const activeWorkKey = ref(workKey)
   let graphState!: ReturnType<typeof useGraphViewState>
 
   const wrapper = mount(defineComponent({
     setup() {
-      graphState = useGraphViewState(workKey, total, { route, router: { replace }, storage })
+      graphState = useGraphViewState(activeWorkKey, total, { route, router: { replace }, storage })
       return () => null
     }
   }))
 
-  return { wrapper, graphState, route, replace, storage, values, total }
+  return { wrapper, graphState, route, replace, storage, values, total, activeWorkKey }
 }
 
 describe('useGraphViewState', () => {
@@ -94,6 +100,11 @@ describe('useGraphViewState', () => {
     const { graphState, storage } = mountState()
     await flush()
 
+    storage.setItem.mockClear()
+    graphState.setUnit(3)
+    await flush()
+    expect(JSON.parse(storage.setItem.mock.calls.at(-1)?.[1] ?? '{}')).toEqual({ unit: 3 })
+
     graphState.confirmFullMode()
     expect(graphState.state.mode).toBe('progress')
 
@@ -106,18 +117,27 @@ describe('useGraphViewState', () => {
     graphState.confirmFullMode()
     expect(graphState.state.mode).toBe('full')
 
-    const persisted = JSON.parse(storage.setItem.mock.calls.at(-1)?.[1] ?? '{}')
-    expect(persisted).not.toHaveProperty('mode')
-    expect(persisted).not.toHaveProperty('fullModeConfirmationPending')
+    storage.setItem.mockClear()
+    graphState.setUnit(4)
+    await flush()
+    expect(storage.setItem).not.toHaveBeenCalled()
 
     graphState.returnToProgress()
     expect(graphState.state.mode).toBe('progress')
+    expect(JSON.parse(storage.setItem.mock.calls.at(-1)?.[1] ?? '{}')).toEqual({ unit: 4 })
   })
 
   it('uses valid route state first, preserves unrelated query and restores safe per-work storage', async () => {
     const { graphState, route, replace, storage } = mountState({
       query: { unit: '3', focus: 'aria', layout: 'free', campaign: 'summer' },
-      stored: { unit: 1, focusCharacterKey: 'borin', layoutMode: 'faction', mode: 'full' }
+      stored: {
+        unit: 1,
+        focusCharacterKey: 'borin',
+        layoutMode: 'faction',
+        relationshipTypes: ['enemy'],
+        factionKeys: ['freefolk'],
+        mode: 'full'
+      }
     })
     await flush()
 
@@ -125,6 +145,8 @@ describe('useGraphViewState', () => {
       mode: 'progress', unit: 3, focusCharacterKey: 'aria', layoutMode: 'free'
     })
     expect(storage.getItem).toHaveBeenCalledWith('relationship-diagram:view:the-signal')
+    expect(graphState.state.relationshipTypes).toEqual([])
+    expect(graphState.state.factionKeys).toEqual([])
 
     graphState.setUnit(2)
     graphState.clearFocus()
@@ -167,6 +189,85 @@ describe('useGraphViewState', () => {
 
     expect(graphState.state.focusCharacterKey).toBeUndefined()
     expect(route.query.ref).toBe('next-link')
+  })
+
+  it('loads isolated progress and resets transient state when the work key changes in place', async () => {
+    const {
+      graphState, activeWorkKey, route, storage
+    } = mountState({
+      workKey: 'work-a',
+      totalUnits: 6,
+      storedByWork: {
+        'work-a': { unit: 3 },
+        'work-b': { unit: 5 },
+        'work-c': { unit: 4 }
+      }
+    })
+    await flush()
+
+    graphState.setFocusCharacter('aria')
+    graphState.setLayoutMode('free')
+    graphState.setRelationshipTypes(['enemy'])
+    graphState.setFactionKeys(['wardens'])
+    graphState.requestFullMode()
+    storage.setItem.mockClear()
+
+    route.query = { campaign: 'reader' }
+    activeWorkKey.value = 'work-b'
+    await flush()
+
+    expect(graphState.state).toMatchObject({
+      mode: 'progress',
+      unit: 5,
+      layoutMode: 'faction',
+      relationshipTypes: [],
+      factionKeys: []
+    })
+    expect(graphState.state.focusCharacterKey).toBeUndefined()
+    expect(graphState.fullModeConfirmationPending.value).toBe(false)
+    expect(storage.getItem).toHaveBeenCalledWith('relationship-diagram:view:work-b')
+    expect(storage.setItem.mock.calls).not.toContainEqual([
+      'relationship-diagram:view:work-b',
+      JSON.stringify({ unit: 3 })
+    ])
+    expect(storage.setItem.mock.calls
+      .filter(([key]) => key === 'relationship-diagram:view:work-b')
+      .every(([, value]) => JSON.parse(value).unit === 5)).toBe(true)
+    expect(route.query).toEqual({ campaign: 'reader', unit: '5', layout: 'faction' })
+
+    route.query = { campaign: 'reader', unit: '2', focus: 'cato', layout: 'free' }
+    activeWorkKey.value = 'work-c'
+    await flush()
+
+    expect(graphState.state).toMatchObject({
+      mode: 'progress', unit: 2, focusCharacterKey: 'cato', layoutMode: 'free'
+    })
+    expect(graphState.state.relationshipTypes).toEqual([])
+    expect(graphState.state.factionKeys).toEqual([])
+  })
+
+  it('resets and canonicalizes missing or invalid external unit and layout values', async () => {
+    const { graphState, route, replace } = mountState({
+      query: { unit: '3', focus: 'aria', layout: 'free', campaign: 'reader' },
+      stored: { unit: 2 }
+    })
+    await flush()
+    replace.mockClear()
+
+    route.query = { unit: 'wat', layout: 'orbit', campaign: 'reader' }
+    await flush()
+
+    expect(graphState.state).toMatchObject({ mode: 'progress', unit: 3, layoutMode: 'faction' })
+    expect(graphState.state.focusCharacterKey).toBeUndefined()
+    expect(route.query).toEqual({ unit: '3', layout: 'faction', campaign: 'reader' })
+    expect(replace).toHaveBeenCalledTimes(1)
+
+    route.query = { campaign: 'next' }
+    await flush()
+
+    expect(graphState.state).toMatchObject({ unit: 3, layoutMode: 'faction' })
+    expect(route.query).toEqual({ campaign: 'next', unit: '3', layout: 'faction' })
+    expect(replace).toHaveBeenCalledTimes(2)
   })
 })
 

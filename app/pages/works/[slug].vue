@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { workGraphSchema } from '../../features/graph/graph.schema'
 import { projectGraph } from '../../features/graph/projection'
@@ -26,6 +26,11 @@ const totalUnits = computed(() => graph.value?.work.totalUnits ?? 1)
 const view = useGraphViewState(slug, totalUnits)
 const characterSearch = ref('')
 const selectedKey = ref<string>()
+
+watch(slug, () => {
+  selectedKey.value = undefined
+  characterSearch.value = ''
+}, { flush: 'sync' })
 
 const projectionState = computed(() => ({
   mode: view.state.mode,
