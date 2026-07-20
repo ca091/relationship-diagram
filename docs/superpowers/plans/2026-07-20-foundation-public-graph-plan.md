@@ -67,7 +67,7 @@ compose.yaml                            Local PostgreSQL service
 Run:
 
 ```bash
-pnpm add cytoscape zod drizzle-orm postgres
+pnpm add cytoscape zod drizzle-orm postgres @takumi-rs/core@rc
 pnpm add -D drizzle-kit vitest @nuxt/test-utils @vue/test-utils happy-dom @playwright/test
 ```
 
