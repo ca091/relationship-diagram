@@ -14,12 +14,9 @@ import {
   works
 } from '../../server/database/schema'
 import { createPublicWorkRepository } from '../../server/features/works/public-work.repository'
+import { resolveTestDatabaseUrl } from '../setup/test-database'
 
-const databaseUrl = process.env.TEST_DATABASE_URL
-
-if (!databaseUrl) {
-  throw new Error('TEST_DATABASE_URL is required for public work repository integration tests')
-}
+const databaseUrl = resolveTestDatabaseUrl()
 
 const ids = {
   work: '00000000-0000-4000-8000-000000000001',

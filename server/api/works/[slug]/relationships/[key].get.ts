@@ -2,7 +2,7 @@ import { createError, defineEventHandler } from 'h3'
 
 import { createRelationshipDetailDTO } from '../../../../features/works/public-work.dto'
 import { getPublishedGraphBySlug } from '../../../../features/works/public-work.repository'
-import { applyRevisionCache } from '../../../../utils/http-cache'
+import { applyRevisionCache, enforceRevisionPrecondition } from '../../../../utils/http-cache'
 import { requireDecodedRouterParam } from '../../../../utils/router-params'
 
 export default defineEventHandler(async (event) => {
@@ -13,6 +13,8 @@ export default defineEventHandler(async (event) => {
   if (!graph) {
     throw createError({ statusCode: 404, statusMessage: 'Work not found' })
   }
+
+  enforceRevisionPrecondition(event, graph.revision.id)
 
   const relationship = graph.relationships.find(candidate => candidate.key === key)
   if (!relationship) {

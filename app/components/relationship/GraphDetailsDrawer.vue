@@ -13,12 +13,16 @@ import type { GraphSelection } from '../../features/graph/selection'
 const props = defineProps<{
   slug: string
   unitType: 'episode' | 'chapter'
+  expectedRevisionId: string
   selection?: GraphSelection
 }>()
 
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{
+  close: []
+  'revision-stale': [expectedRevisionId: string]
+}>()
 
-type DetailStatus = 'idle' | 'loading' | 'ready' | 'not-found' | 'invalid' | 'error'
+type DetailStatus = 'idle' | 'loading' | 'ready' | 'not-found' | 'invalid' | 'stale' | 'error'
 
 const status = ref<DetailStatus>('idle')
 const characterDetail = ref<PublicCharacterDetail>()
@@ -68,9 +72,22 @@ const responseStatus = (error: unknown) => {
   return undefined
 }
 
+const markRevisionStale = () => {
+  characterDetail.value = undefined
+  relationshipDetail.value = undefined
+  status.value = 'stale'
+  emit('revision-stale', props.expectedRevisionId)
+}
+
 watch(
-  () => [props.slug, props.selection?.kind, props.selection?.key, retryCount.value] as const,
-  async ([, kind, key], _previous, onCleanup) => {
+  () => [
+    props.slug,
+    props.expectedRevisionId,
+    props.selection?.kind,
+    props.selection?.key,
+    retryCount.value
+  ] as const,
+  async ([, , kind, key], _previous, onCleanup) => {
     const sequence = ++requestSequence
     characterDetail.value = undefined
     relationshipDetail.value = undefined
@@ -86,7 +103,10 @@ watch(
     status.value = 'loading'
 
     try {
-      const payload = await $fetch<unknown>(endpointFor(selection), { signal: controller.signal })
+      const payload = await $fetch<unknown>(endpointFor(selection), {
+        signal: controller.signal,
+        headers: { 'If-Match': `"revision-${props.expectedRevisionId}"` }
+      })
       if (sequence !== requestSequence || controller.signal.aborted) return
 
       if (selection.kind === 'character') {
@@ -94,6 +114,10 @@ watch(
         if (!parsed.success || parsed.data.work.slug !== props.slug
           || parsed.data.character.key !== selection.key) {
           status.value = 'invalid'
+          return
+        }
+        if (parsed.data.revision.id !== props.expectedRevisionId) {
+          markRevisionStale()
           return
         }
         characterDetail.value = parsed.data
@@ -104,12 +128,18 @@ watch(
           status.value = 'invalid'
           return
         }
+        if (parsed.data.revision.id !== props.expectedRevisionId) {
+          markRevisionStale()
+          return
+        }
         relationshipDetail.value = parsed.data
       }
       status.value = 'ready'
     } catch (error) {
       if (sequence !== requestSequence || controller.signal.aborted) return
-      status.value = responseStatus(error) === 404 ? 'not-found' : 'error'
+      const responseCode = responseStatus(error)
+      if (responseCode === 412) markRevisionStale()
+      else status.value = responseCode === 404 ? 'not-found' : 'error'
     }
   },
   { immediate: true }
@@ -179,6 +209,11 @@ const retry = () => {
     <div v-else-if="status === 'invalid'" class="graph-details__state" role="alert">
       <strong>详情数据无法识别</strong>
       <p>服务返回的数据与公开详情格式不一致。</p>
+    </div>
+
+    <div v-else-if="status === 'stale'" class="graph-details__state" role="alert">
+      <strong>公开版本已更新</strong>
+      <p>正在重新读取最新关系图，请稍后重新选择人物或关系。</p>
     </div>
 
     <div v-else-if="status === 'error'" class="graph-details__state" role="alert">

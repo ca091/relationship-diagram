@@ -164,8 +164,20 @@ describe('toCytoscapeElements', () => {
       expect(graph.getElementById('relationship:aria:friend:borin').target().id()).toBe('character:borin')
       expect(graph.getElementById('character:aria').parent().id()).toBe('faction:wardens')
       expect(directedRelationship.style('target-arrow-color')).toBe(directedRelationship.style('line-color'))
+      const character = graph.getElementById('character:aria')
+      const baseNodeBorder = character.style('border-color')
+      const baseNodeBorderWidth = Number(character.style('border-width').replace('px', ''))
+      const baseEdgeWidth = Number(directedRelationship.style('width').replace('px', ''))
+      const baseEdgeColor = directedRelationship.style('line-color')
+
+      character.addClass('is-selected')
       directedRelationship.addClass('is-muted is-selected')
       expect(directedRelationship.style('opacity')).toBe('1')
+      expect(character.style('border-color')).not.toBe(baseNodeBorder)
+      expect(Number(character.style('border-width').replace('px', ''))).toBeGreaterThan(baseNodeBorderWidth)
+      expect(Number(directedRelationship.style('width').replace('px', ''))).toBeGreaterThan(baseEdgeWidth)
+      expect(directedRelationship.style('line-color')).toBe(baseEdgeColor)
+      expect(directedRelationship.style('target-arrow-color')).toBe(baseEdgeColor)
     } finally {
       graph.destroy()
     }
@@ -189,6 +201,8 @@ describe('cytoscapeStyles', () => {
       'edge.relationship--control',
       'edge.relationship--other',
       'edge.is-directed',
+      'node.is-selected',
+      'edge.is-selected',
       '.is-historical',
       '.is-selected',
       '.is-muted'

@@ -1,4 +1,5 @@
 import {
+  createError,
   getRequestHeader,
   sendNoContent,
   setResponseHeader,
@@ -13,6 +14,21 @@ export function createRevisionEtag(revisionId: string): string {
 
 export function setPublicCacheHeaders(event: H3Event): void {
   setResponseHeader(event, 'Cache-Control', PUBLIC_CACHE_CONTROL)
+}
+
+export function matchesStrongRevisionEtag(ifMatch: string, revisionId: string): boolean {
+  const etag = createRevisionEtag(revisionId)
+  return ifMatch.split(',').some((candidate) => {
+    const validator = candidate.trim()
+    return validator === '*' || validator === etag
+  })
+}
+
+export function enforceRevisionPrecondition(event: H3Event, revisionId: string): void {
+  const ifMatch = getRequestHeader(event, 'if-match')
+  if (!ifMatch || matchesStrongRevisionEtag(ifMatch, revisionId)) return
+
+  throw createError({ statusCode: 412, statusMessage: 'Published revision changed' })
 }
 
 function normalizeWeakEtag(etag: string): string {

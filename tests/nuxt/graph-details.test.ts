@@ -45,7 +45,12 @@ const mountedDrawers: ReturnType<typeof mount>[] = []
 const mountDrawer = (props: Record<string, unknown>) => {
   const wrapper = mount(GraphDetailsDrawer, {
     attachTo: document.body,
-    props: { slug: 'the-signal', unitType: 'episode', ...props },
+    props: {
+      slug: 'the-signal',
+      unitType: 'episode',
+      expectedRevisionId: 'revision-1',
+      ...props
+    },
     global: {
       stubs: {
         UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
@@ -83,11 +88,60 @@ describe('GraphDetailsDrawer', () => {
 
     expect(request).toHaveBeenCalledWith(
       '/api/works/the-signal/characters/aria',
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        headers: { 'If-Match': '"revision-revision-1"' }
+      })
     )
     expect(wrapper.text()).toContain('The Scout')
     expect(wrapper.text()).toContain('Wardens')
     expect(wrapper.html()).not.toContain('v-html')
+  })
+
+  it('never renders a detail response from a different published revision', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+      ...characterDetail,
+      revision: { id: 'revision-2', version: 2 },
+      character: { ...characterDetail.character, summary: 'Revision B secret content.' }
+    }))
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('公开版本已更新'))
+    expect(wrapper.text()).not.toContain('Revision B secret content.')
+    expect(wrapper.emitted('revision-stale')).toEqual([['revision-1']])
+  })
+
+  it('treats a 412 detail response as a distinct stale revision state', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(
+      Object.assign(new Error('precondition failed'), { statusCode: 412 })
+    ))
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('公开版本已更新'))
+    expect(wrapper.text()).not.toContain('详情暂时无法读取')
+    expect(wrapper.emitted('revision-stale')).toEqual([['revision-1']])
+  })
+
+  it('refetches the same selection when the expected graph revision changes', async () => {
+    const revisionTwoDetail = {
+      ...characterDetail,
+      revision: { id: 'revision-2', version: 2 },
+      character: { ...characterDetail.character, summary: 'Revision B synchronized content.' }
+    }
+    const request = vi.fn()
+      .mockResolvedValueOnce(characterDetail)
+      .mockResolvedValueOnce(revisionTwoDetail)
+    vi.stubGlobal('$fetch', request)
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('A Warden scout following a strange signal.'))
+
+    await wrapper.setProps({ expectedRevisionId: 'revision-2' })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Revision B synchronized content.'))
+
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls[1]?.[1]).toMatchObject({
+      headers: { 'If-Match': '"revision-revision-2"' }
+    })
   })
 
   it('moves focus to the labelled heading on open and every selection change', async () => {

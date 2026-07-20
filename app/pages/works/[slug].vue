@@ -15,8 +15,12 @@ const slug = computed(() => {
   return typeof value === 'string' ? value : ''
 })
 
-const graphRequest = computed(() => `/api/works/${encodeURIComponent(slug.value)}/graph`)
-const graphFetchKey = computed(() => `public-work-graph:${slug.value}`)
+const graphRefreshToken = ref(0)
+const graphRequest = computed(() => {
+  const endpoint = `/api/works/${encodeURIComponent(slug.value)}/graph`
+  return graphRefreshToken.value > 0 ? `${endpoint}?refresh=${graphRefreshToken.value}` : endpoint
+})
+const graphFetchKey = computed(() => `public-work-graph:${slug.value}:${graphRefreshToken.value}`)
 const { data, error, status, refresh } = await useFetch<unknown>(graphRequest, {
   key: graphFetchKey
 })
@@ -42,6 +46,7 @@ const workPage = ref<HTMLElement>()
 let selectionTrigger: HTMLElement | undefined
 
 watch(slug, () => {
+  graphRefreshToken.value = 0
   selection.value = undefined
   selectionTrigger = undefined
   characterSearch.value = ''
@@ -122,6 +127,14 @@ const handleGraphSelection = (selected: GraphSelection) => {
 const closeDetails = () => {
   selection.value = undefined
   void restoreSelectionFocus()
+}
+
+const handleRevisionStale = (expectedRevisionId: string) => {
+  if (graph.value?.revision.id !== expectedRevisionId) return
+
+  selection.value = undefined
+  void restoreSelectionFocus()
+  graphRefreshToken.value += 1
 }
 
 const clearFocus = () => {
@@ -280,8 +293,10 @@ useSeoMeta({
             v-if="selection"
             :slug="slug"
             :unit-type="graph.work.unitType"
+            :expected-revision-id="graph.revision.id"
             :selection="selection"
             @close="closeDetails"
+            @revision-stale="handleRevisionStale"
           />
         </div>
       </template>

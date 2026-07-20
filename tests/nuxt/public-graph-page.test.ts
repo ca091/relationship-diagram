@@ -1,8 +1,8 @@
 import { mockComponent, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick, reactive, ref } from 'vue'
-import { createError } from 'h3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, nextTick, reactive, ref, type Component } from 'vue'
+import { createError, getRequestURL } from 'h3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import SpoilerControl from '../../app/components/relationship/SpoilerControl.vue'
 import GraphToolbar from '../../app/components/relationship/GraphToolbar.vue'
@@ -34,8 +34,22 @@ const flush = async () => {
   await nextTick()
 }
 
+const mountedPages: Array<{ unmount: () => void }> = []
+const trackedMountSuspended = async (
+  component: Component,
+  options: NonNullable<Parameters<typeof mountSuspended>[1]>
+) => {
+  const wrapper = await mountSuspended(component, options)
+  mountedPages.push(wrapper)
+  return wrapper
+}
+
 beforeEach(() => {
   window.localStorage.clear()
+})
+
+afterEach(() => {
+  for (const wrapper of mountedPages.splice(0)) wrapper.unmount()
 })
 
 const mountState = ({
@@ -562,9 +576,9 @@ describe('public work graph page', () => {
     }),
     GraphDetailsDrawer: defineComponent({
       name: 'GraphDetailsDrawer',
-      props: ['slug', 'unitType', 'selection'],
-      emits: ['close'],
-      template: '<aside v-if="selection" data-detail-stub :data-detail-kind="selection.kind" :data-detail-key="selection.key" />'
+      props: ['slug', 'unitType', 'selection', 'expectedRevisionId'],
+      emits: ['close', 'revision-stale'],
+      template: '<aside v-if="selection" data-detail-stub :data-detail-kind="selection.kind" :data-detail-key="selection.key" :data-expected-revision="expectedRevisionId" />'
     }),
     GraphListFallback: defineComponent({
       name: 'GraphListFallback',
@@ -577,7 +591,7 @@ describe('public work graph page', () => {
   it('validates the API payload, projects the route unit and passes only projected data to the graph', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=2&layout=free',
         global: { stubs: quietStubs }
       })
@@ -602,7 +616,7 @@ describe('public work graph page', () => {
       work: { slug: 'invalid-work', title: 'Broken' }
     }))
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/invalid-work',
         global: { stubs: quietStubs }
       })
@@ -617,7 +631,7 @@ describe('public work graph page', () => {
   it('rejects a valid graph payload that belongs to a different route slug', async () => {
     const unregister = registerEndpoint('/api/works/other-work/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/other-work',
         global: { stubs: quietStubs }
       })
@@ -632,7 +646,7 @@ describe('public work graph page', () => {
   it('responds to toolbar filters, layout and character focus through typed events', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
@@ -663,7 +677,7 @@ describe('public work graph page', () => {
   it('clears a selected graph element when progress projection removes it', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
@@ -684,7 +698,7 @@ describe('public work graph page', () => {
   it('offers a visible semantic view and routes list relationship selection through the detail state', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
@@ -700,12 +714,60 @@ describe('public work graph page', () => {
       await flush()
       expect(wrapper.get('[data-detail-stub]').attributes()).toMatchObject({
         'data-detail-kind': 'relationship',
-        'data-detail-key': 'aria:enemy:cato'
+        'data-detail-key': 'aria:enemy:cato',
+        'data-expected-revision': 'revision-1'
       })
 
       wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
       await flush()
       expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
+    } finally {
+      unregister()
+    }
+  })
+
+  it('cache-busts and refreshes the graph when details report a newer published revision', async () => {
+    const staleWork = {
+      ...fictionalWork,
+      work: {
+        ...fictionalWork.work,
+        id: 'work-stale-snapshot',
+        slug: 'stale-snapshot'
+      }
+    }
+    const nextWork = {
+      ...staleWork,
+      revision: { id: 'revision-2', version: 2 },
+      characters: staleWork.characters.map(character => (
+        character.key === 'aria'
+          ? { ...character, summary: 'Revision B graph content.' }
+          : character
+      ))
+    }
+    const requestUrls: string[] = []
+    const unregister = registerEndpoint('/api/works/stale-snapshot/graph', (event) => {
+      const requestUrl = getRequestURL(event)
+      requestUrls.push(requestUrl.toString())
+      return requestUrl.searchParams.has('refresh') ? nextWork : staleWork
+    })
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/stale-snapshot?unit=2',
+        global: { stubs: quietStubs }
+      })
+      wrapper.findComponent(quietStubs.GraphToolbar).vm.$emit('select-character', 'aria')
+      await flush()
+      const detail = wrapper.findComponent(quietStubs.GraphDetailsDrawer)
+      expect(detail.props('expectedRevisionId')).toBe('revision-1')
+
+      detail.vm.$emit('revision-stale', 'revision-1')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('v2'))
+
+      expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
+      expect(requestUrls).toEqual([
+        expect.not.stringContaining('refresh='),
+        expect.stringContaining('refresh=1')
+      ])
     } finally {
       unregister()
     }
@@ -721,7 +783,7 @@ describe('public work graph page', () => {
       faction: fictionalWork.factions[0]
     }))
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         attachTo: document.body,
         route: '/works/the-signal?unit=2',
         global: {
@@ -763,7 +825,7 @@ describe('public work graph page', () => {
   it('uses the active view switch as a safe focus fallback when projection removes the trigger', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         attachTo: document.body,
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
@@ -791,7 +853,7 @@ describe('public work graph page', () => {
       throw createError({ statusCode: 404, statusMessage: 'Work not found' })
     })
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/missing-work',
         global: { stubs: quietStubs }
       })
@@ -818,7 +880,7 @@ describe('public work graph page', () => {
     const unregisterA = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     const unregisterB = registerEndpoint('/api/works/paper-city/graph', () => nextWork)
     try {
-      const wrapper = await mountSuspended(WorkPage, {
+      const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
@@ -859,7 +921,7 @@ describe('public catalogue page', () => {
       ]
     }))
     try {
-      const wrapper = await mountSuspended(CataloguePage, { route: '/' })
+      const wrapper = await trackedMountSuspended(CataloguePage, { route: '/' })
 
       expect(wrapper.text()).toContain('The Signal')
       expect(wrapper.text()).toContain('纸城')

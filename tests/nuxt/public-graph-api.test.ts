@@ -14,9 +14,13 @@ const repositoryMocks = vi.hoisted(() => ({
 
 vi.mock('../../server/features/works/public-work.repository', () => repositoryMocks)
 
+// eslint-disable-next-line import/first
 import worksHandler from '../../server/api/works/index.get'
+// eslint-disable-next-line import/first
 import graphHandler from '../../server/api/works/[slug]/graph.get'
+// eslint-disable-next-line import/first
 import characterHandler from '../../server/api/works/[slug]/characters/[key].get'
+// eslint-disable-next-line import/first
 import relationshipHandler from '../../server/api/works/[slug]/relationships/[key].get'
 
 let server: Server
@@ -118,7 +122,9 @@ describe('public work API', () => {
   })
 
   it('returns an explicit public character detail DTO', async () => {
-    const response = await fetch(`${baseUrl}/api/works/the-signal/characters/aria`)
+    const response = await fetch(`${baseUrl}/api/works/the-signal/characters/aria`, {
+      headers: { 'If-Match': '"revision-revision-1"' }
+    })
     const body = await response.json()
 
     expect(response.status).toBe(200)
@@ -135,7 +141,9 @@ describe('public work API', () => {
 
   it('returns an explicit public relationship detail DTO', async () => {
     const relationshipKey = encodeURIComponent('aria:friend:borin')
-    const response = await fetch(`${baseUrl}/api/works/the-signal/relationships/${relationshipKey}`)
+    const response = await fetch(`${baseUrl}/api/works/the-signal/relationships/${relationshipKey}`, {
+      headers: { 'If-Match': '"revision-revision-1"' }
+    })
     const body = await response.json()
 
     expect(response.status).toBe(200)
@@ -149,6 +157,20 @@ describe('public work API', () => {
     })
     expect(response.headers.get('etag')).toBe('"revision-revision-1"')
     expect(JSON.stringify(body)).not.toMatch(/prompt|aiLog|sortOrder|currentPublishedRevisionId/i)
+  })
+
+  it('rejects stale or weak detail preconditions before entity lookup', async () => {
+    const stale = await fetch(`${baseUrl}/api/works/the-signal/characters/missing`, {
+      headers: { 'If-Match': '"revision-revision-old"' }
+    })
+    const weak = await fetch(`${baseUrl}/api/works/the-signal/relationships/missing`, {
+      headers: { 'If-Match': 'W/"revision-revision-1"' }
+    })
+
+    expect(stale.status).toBe(412)
+    expect(weak.status).toBe(412)
+    await expect(stale.json()).resolves.toMatchObject({ statusMessage: 'Published revision changed' })
+    await expect(weak.json()).resolves.toMatchObject({ statusMessage: 'Published revision changed' })
   })
 
   it('returns 404 for missing entities and malformed route params', async () => {
