@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest'
+
+import { toCytoscapeElements } from '../../../app/features/graph/cytoscape-elements'
+import { cytoscapeStyles } from '../../../app/features/graph/cytoscape-styles'
+import { projectGraph } from '../../../app/features/graph/projection'
+import { fictionalWork } from '../../fixtures/fictional-work'
+
+const projectedWork = () => projectGraph(fictionalWork, { mode: 'full', unit: 1 })
+
+const hasOwnProperty = (value: object, property: string) => Object.prototype.hasOwnProperty.call(value, property)
+
+describe('toCytoscapeElements', () => {
+  it('creates unique, deterministically ordered elements with resolvable relationship endpoints', () => {
+    const elements = toCytoscapeElements(projectedWork(), { layoutMode: 'faction' })
+    const ids = elements.map(element => element.data.id)
+    const edgeElements = elements.filter(element => element.group === 'edges')
+
+    expect(ids).toEqual([
+      'faction:wardens',
+      'faction:freefolk',
+      'character:aria',
+      'character:borin',
+      'character:cato',
+      'relationship:aria:friend:borin',
+      'relationship:aria:enemy:cato'
+    ])
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const edge of edgeElements) {
+      expect(ids).toContain(edge.data.source)
+      expect(ids).toContain(edge.data.target)
+    }
+  })
+
+  it('orders visible faction parents by order and preserves source order for ties', () => {
+    const graph = projectGraph({
+      ...fictionalWork,
+      factions: [
+        { ...fictionalWork.factions[1], order: 1 },
+        { ...fictionalWork.factions[0], order: 1 }
+      ]
+    }, { mode: 'full', unit: 1 })
+
+    const elements = toCytoscapeElements(graph, { layoutMode: 'faction' })
+
+    expect(elements.slice(0, 2).map(element => element.data.id)).toEqual([
+      'faction:freefolk',
+      'faction:wardens'
+    ])
+  })
+
+  it('creates only valid compound parents for visible factions', () => {
+    const graph = projectGraph(fictionalWork, { mode: 'progress', unit: 1 })
+    const elements = toCytoscapeElements(graph, { layoutMode: 'faction' })
+    const factionElements = elements.filter(element => element.data.kind === 'faction')
+    const characterElements = elements.filter(element => element.data.kind === 'character')
+    const factionIds = new Set(factionElements.map(element => element.data.id))
+
+    expect(factionElements.map(element => element.data)).toEqual([
+      {
+        id: 'faction:wardens',
+        kind: 'faction',
+        factionKey: 'wardens',
+        label: 'Wardens'
+      }
+    ])
+    for (const character of characterElements) {
+      if (hasOwnProperty(character.data, 'parent')) {
+        expect(factionIds).toContain(character.data.parent)
+      }
+    }
+  })
+
+  it('does not create faction elements or parent properties in free mode', () => {
+    const elements = toCytoscapeElements(projectedWork(), { layoutMode: 'free' })
+    const characterElements = elements.filter(element => element.data.kind === 'character')
+
+    expect(elements.some(element => element.data.kind === 'faction')).toBe(false)
+    for (const character of characterElements) {
+      expect(hasOwnProperty(character.data, 'parent')).toBe(false)
+    }
+  })
+
+  it('uses bare stable keys for matching saved positions without mutating its input', () => {
+    const rawGraph = structuredClone(fictionalWork)
+    const before = structuredClone(rawGraph)
+    const graph = projectGraph(rawGraph, { mode: 'full', unit: 1 })
+
+    const factionElements = toCytoscapeElements(graph, { layoutMode: 'faction' })
+    const freeElements = toCytoscapeElements(graph, { layoutMode: 'free' })
+    const factionAria = factionElements.find(element => element.data.id === 'character:aria')
+    const freeAria = freeElements.find(element => element.data.id === 'character:aria')
+
+    expect(factionAria?.position).toEqual({ x: 0, y: 0 })
+    expect(freeAria?.position).toBeUndefined()
+    expect(rawGraph).toEqual(before)
+  })
+
+  it('keeps character and relationship data lightweight while exposing presentation classes', () => {
+    const elements = toCytoscapeElements(projectedWork(), { layoutMode: 'faction' })
+    const aria = elements.find(element => element.data.id === 'character:aria')
+    const friend = elements.find(element => element.data.id === 'relationship:aria:friend:borin')
+    const enemy = elements.find(element => element.data.id === 'relationship:aria:enemy:cato')
+
+    expect(aria?.data).toMatchObject({
+      id: 'character:aria',
+      kind: 'character',
+      characterKey: 'aria',
+      label: 'Aria Venn',
+      factionKey: 'wardens',
+      importance: 3
+    })
+    expect(aria?.data).not.toHaveProperty('aliases')
+    expect(aria?.data).not.toHaveProperty('summary')
+    expect(aria?.data).not.toHaveProperty('evidence')
+    expect(friend?.data).toMatchObject({
+      id: 'relationship:aria:friend:borin',
+      kind: 'relationship',
+      relationshipKey: 'aria:friend:borin',
+      source: 'character:aria',
+      target: 'character:borin',
+      relationType: 'friend',
+      label: 'Trusted allies',
+      directed: false,
+      strength: 2,
+      activeFrom: 2,
+      revealedAt: 2
+    })
+    expect(friend?.data).not.toHaveProperty('summary')
+    expect(friend?.data).not.toHaveProperty('evidence')
+    expect(friend?.classes).toBe('relationship relationship--friend')
+    expect(enemy?.classes).toBe('relationship relationship--enemy is-directed')
+  })
+})
+
+describe('cytoscapeStyles', () => {
+  it('provides typed selectors for graph state without undefined style values', () => {
+    const selectors = cytoscapeStyles.map(block => block.selector)
+
+    expect(selectors).toEqual(expect.arrayContaining([
+      'node.character',
+      'node.faction',
+      'edge.relationship',
+      'edge.relationship--family',
+      'edge.relationship--romance',
+      'edge.relationship--friend',
+      'edge.relationship--enemy',
+      'edge.relationship--mentor',
+      'edge.relationship--loyalty',
+      'edge.relationship--control',
+      'edge.relationship--other',
+      'edge.is-directed',
+      '.is-historical',
+      '.is-selected',
+      '.is-muted'
+    ]))
+
+    for (const block of cytoscapeStyles) {
+      expect(Object.values(block.style)).not.toContain(undefined)
+    }
+  })
+})

@@ -259,7 +259,8 @@ git commit -m "feat(graph): add typed spoiler projection"
 Test that all element IDs are unique, every edge endpoint exists, faction mode creates valid compound parents, free mode omits parents, and saved positions use bare character stable keys (for example, `aria`). Cytoscape character element IDs use `character:<key>`.
 
 ```ts
-const result = toCytoscapeElements(fictionalWork, { layoutMode: 'faction' })
+const projected = projectGraph(fictionalWork, { mode: 'full', unit: 1 })
+const result = toCytoscapeElements(projected, { layoutMode: 'faction' })
 const ids = result.map(element => element.data.id)
 expect(new Set(ids).size).toBe(ids.length)
 for (const edge of result.filter(item => item.group === 'edges')) {
