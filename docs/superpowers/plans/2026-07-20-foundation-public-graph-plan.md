@@ -134,7 +134,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: relationship_diagram
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d relationship_diagram"]
       interval: 2s
