@@ -77,6 +77,81 @@ const layoutFor = (graph: ProjectedGraph, layoutMode: CytoscapeLayoutMode) => (
   hasCompleteSavedPositions(graph, layoutMode) ? presetLayout : autoLayout(layoutMode)
 )
 
+const stableHash = (value: string) => {
+  let hash = 2166136261
+  for (const character of value) {
+    hash ^= character.codePointAt(0) ?? 0
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+const centroid = (positions: readonly cytoscape.Position[]): cytoscape.Position => {
+  if (positions.length === 0) return { x: 0, y: 0 }
+
+  const sum = positions.reduce(
+    (position, item) => ({ x: position.x + item.x, y: position.y + item.y }),
+    { x: 0, y: 0 }
+  )
+  return { x: sum.x / positions.length, y: sum.y / positions.length }
+}
+
+const seedNear = (id: string, origin: cytoscape.Position): cytoscape.Position => {
+  const hash = stableHash(id)
+  const angle = (hash % 360) * Math.PI / 180
+  const radius = 88 + (hash % 24)
+  return {
+    x: origin.x + Math.cos(angle) * radius,
+    y: origin.y + Math.sin(angle) * radius
+  }
+}
+
+const currentCharacterPositions = (core: cytoscape.Core) => {
+  const positions = new Map<string, cytoscape.Position>()
+  core.elements().forEach((element) => {
+    const kind: unknown = element.data('kind')
+    const id: unknown = element.data('id')
+    if (kind === 'character' && typeof id === 'string') {
+      positions.set(id, { ...element.position() })
+    }
+  })
+  return positions
+}
+
+const positionElements = (
+  elements: cytoscape.ElementDefinition[],
+  previousPositions: ReadonlyMap<string, cytoscape.Position>
+): cytoscape.ElementDefinition[] => {
+  const fallbackOrigin = centroid([...previousPositions.values()])
+
+  return elements.map((element) => {
+    const kind: unknown = element.data.kind
+    const id: unknown = element.data.id
+    if (kind !== 'character' || typeof id !== 'string' || element.position) return element
+
+    const previousPosition = previousPositions.get(id)
+    if (previousPosition) return { ...element, position: { ...previousPosition } }
+
+    const connectedSurvivorPositions = elements.flatMap((candidate) => {
+      const candidateKind: unknown = candidate.data.kind
+      const source: unknown = candidate.data.source
+      const target: unknown = candidate.data.target
+      if (candidateKind !== 'relationship'
+        || typeof source !== 'string'
+        || typeof target !== 'string') return []
+
+      const connectedId = source === id ? target : target === id ? source : undefined
+      const connectedPosition = connectedId ? previousPositions.get(connectedId) : undefined
+      return connectedPosition ? [connectedPosition] : []
+    })
+    const origin = connectedSurvivorPositions.length > 0
+      ? centroid(connectedSurvivorPositions)
+      : fallbackOrigin
+
+    return { ...element, position: seedNear(id, origin) }
+  })
+}
+
 const collectionForStableKey = (core: cytoscape.Core, stableKey: string) => {
   const character = core.getElementById(`character:${stableKey}`)
   if (character.length > 0) return character
@@ -130,7 +205,11 @@ const replaceElements = () => {
   const core = graphCore
   if (!core) return
 
-  const elements = toCytoscapeElements(props.graph, { layoutMode: props.layoutMode })
+  const previousPositions = currentCharacterPositions(core)
+  const elements = positionElements(
+    toCytoscapeElements(props.graph, { layoutMode: props.layoutMode }),
+    previousPositions
+  )
   core.batch(() => {
     core.remove(core.elements())
     core.add(elements)
@@ -164,8 +243,8 @@ watch(
     if (!graphCore) return
 
     replaceElements()
-    if (layoutMode !== previousLayoutMode && !hasCompleteSavedPositions(props.graph, layoutMode)) {
-      relayout()
+    if (layoutMode !== previousLayoutMode) {
+      graphCore.layout(layoutFor(props.graph, layoutMode)).run()
     }
   },
   { flush: 'post' }

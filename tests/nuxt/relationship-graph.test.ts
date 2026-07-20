@@ -13,12 +13,19 @@ const cytoscapeFactory = vi.hoisted(() => vi.fn())
 vi.mock('cytoscape', () => ({ default: cytoscapeFactory }))
 
 type InteractionHandler = (event: { target: FakeElement }) => void
+type Point = { x: number, y: number }
 
 class FakeElement {
   selected = false
   readonly classes = new Set<string>()
+  private graphPosition: Point
 
-  constructor(readonly definition: cytoscape.ElementDefinition) {}
+  constructor(
+    readonly definition: cytoscape.ElementDefinition,
+    private readonly core: FakeCore
+  ) {
+    this.graphPosition = definition.position ? { ...definition.position } : { x: 0, y: 0 }
+  }
 
   data(key: string): unknown {
     return this.definition.data[key]
@@ -35,13 +42,25 @@ class FakeElement {
   }
 
   select() {
+    if (this.selected) return this
     this.selected = true
+    this.core.dispatch('select', this)
     return this
   }
 
   unselect() {
     this.selected = false
     return this
+  }
+
+  position(): Point
+  position(nextPosition: Point): this
+  position(nextPosition?: Point): Point | this {
+    if (nextPosition) {
+      this.graphPosition = { ...nextPosition }
+      return this
+    }
+    return { ...this.graphPosition }
   }
 }
 
@@ -71,6 +90,11 @@ class FakeCollection {
     this.items.forEach(item => item.unselect())
     return this
   }
+
+  forEach(callback: (element: FakeElement) => void) {
+    this.items.forEach(callback)
+    return this
+  }
 }
 
 class FakeCore {
@@ -80,6 +104,7 @@ class FakeCore {
     selector: string
     handler: InteractionHandler
   }> = []
+  readonly dispatchedEvents: string[] = []
 
   readonly batch = vi.fn((callback: () => void) => callback())
   readonly layoutRun = vi.fn()
@@ -94,7 +119,7 @@ class FakeCore {
     return removed
   })
   readonly add = vi.fn((definitions: cytoscape.ElementDefinition[]) => {
-    const added = definitions.map(definition => new FakeElement(definition))
+    const added = definitions.map(definition => new FakeElement(definition, this))
     this.graphElements.push(...added)
     return new FakeCollection(added)
   })
@@ -111,7 +136,7 @@ class FakeCore {
   })
 
   constructor(definitions: cytoscape.ElementDefinition[]) {
-    this.graphElements = definitions.map(definition => new FakeElement(definition))
+    this.graphElements = definitions.map(definition => new FakeElement(definition, this))
   }
 
   elements() {
@@ -126,10 +151,16 @@ class FakeCore {
     return this.graphElements.find(element => element.data('id') === id)
   }
 
-  trigger(type: 'tap' | 'select', id: string) {
-    const target = this.element(id)
-    if (!target) return
+  position(id: string) {
+    return this.element(id)?.position()
+  }
 
+  setPosition(id: string, position: Point) {
+    this.element(id)?.position(position)
+  }
+
+  dispatch(type: 'tap' | 'select', target: FakeElement) {
+    this.dispatchedEvents.push(`${type}:${String(target.data('id'))}`)
     for (const listener of this.listeners) {
       if (!listener.events.split(' ').includes(type)) continue
       const kind = target.data('kind')
@@ -138,6 +169,19 @@ class FakeCore {
         && kind !== 'relationship') continue
       listener.handler({ target })
     }
+  }
+
+  trigger(type: 'tap' | 'select', id: string) {
+    const target = this.element(id)
+    if (!target) return
+
+    if (type === 'tap') {
+      this.dispatch('tap', target)
+      // Cytoscape can synchronously follow a tap with selection for the same target.
+      this.dispatch('select', target)
+      return
+    }
+    target.select()
   }
 }
 
@@ -223,6 +267,46 @@ describe('RelationshipGraph', () => {
     wrapper.unmount()
   })
 
+  it('preserves survivor positions and deterministically seeds newly revealed connected characters', async () => {
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: progressGraph(1), layoutMode: 'free' }
+    })
+    await nextTick()
+    latestCore.setPosition('character:aria', { x: 120, y: 90 })
+
+    await wrapper.setProps({ graph: progressGraph(2) })
+
+    expect(latestCore.position('character:aria')).toEqual({ x: 120, y: 90 })
+    const firstSeed = latestCore.position('character:borin')
+    expect(firstSeed).toBeDefined()
+    expect(firstSeed).not.toEqual({ x: 0, y: 0 })
+    if (!firstSeed) throw new Error('Expected a seed position for Borin')
+    expect(Math.hypot(firstSeed.x - 120, firstSeed.y - 90)).toBeLessThanOrEqual(160)
+
+    await wrapper.setProps({ graph: progressGraph(1) })
+    await wrapper.setProps({ graph: progressGraph(2) })
+
+    expect(latestCore.position('character:aria')).toEqual({ x: 120, y: 90 })
+    expect(latestCore.position('character:borin')).toEqual(firstSeed)
+    expect(latestCore.layout).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps explicit saved positions authoritative during graph-only replacements', async () => {
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: progressGraph(1), layoutMode: 'faction' }
+    })
+    await nextTick()
+    latestCore.setPosition('character:aria', { x: 55, y: 77 })
+
+    await wrapper.setProps({ graph: progressGraph(2) })
+
+    expect(latestCore.position('character:aria')).toEqual({ x: 0, y: 0 })
+    expect(latestCore.position('character:borin')).toEqual({ x: 200, y: 0 })
+    expect(latestCore.layout).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('lays out only layout-mode switches without saved positions and supports explicit relayout', async () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction' }
@@ -245,7 +329,7 @@ describe('RelationshipGraph', () => {
     wrapper.unmount()
   })
 
-  it('does not rerun layout when switching to a mode with complete saved positions', async () => {
+  it('runs preset layout when switching to a mode with complete saved positions', async () => {
     const freeGraph = projectGraph({
       ...fictionalWork,
       layout: { ...fictionalWork.layout, mode: 'free' as const }
@@ -258,7 +342,9 @@ describe('RelationshipGraph', () => {
     await wrapper.setProps({ layoutMode: 'free' })
 
     expect(latestCore.batch).toHaveBeenCalledTimes(1)
-    expect(latestCore.layout).not.toHaveBeenCalled()
+    expect(latestCore.layout).toHaveBeenCalledTimes(1)
+    expect(latestCore.layout).toHaveBeenCalledWith({ name: 'preset', fit: true, padding: 32 })
+    expect(latestCore.layoutRun).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
@@ -285,10 +371,14 @@ describe('RelationshipGraph', () => {
     })
     await nextTick()
 
+    expect(latestCore.dispatchedEvents).toContain('select:character:aria')
+    expect(wrapper.emitted('select-character')).toBeUndefined()
     expect(latestCore.element('character:aria')?.selected).toBe(true)
     expect(latestCore.element('character:aria')?.classes.has('is-selected')).toBe(true)
 
     await wrapper.setProps({ selectedKey: 'aria:friend:borin' })
+    expect(latestCore.dispatchedEvents).toContain('select:relationship:aria:friend:borin')
+    expect(wrapper.emitted('select-relationship')).toBeUndefined()
     expect(latestCore.element('character:aria')?.selected).toBe(false)
     expect(latestCore.element('relationship:aria:friend:borin')?.selected).toBe(true)
 
