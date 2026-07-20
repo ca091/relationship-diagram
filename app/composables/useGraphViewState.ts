@@ -120,19 +120,32 @@ export function useGraphViewState(
 
   const activeStorage = () => {
     if (options.storage !== undefined) return options.storage
-    return import.meta.client ? window.localStorage : null
+    if (!import.meta.client) return null
+    try {
+      return window.localStorage
+    } catch {
+      return null
+    }
   }
 
   const storageKey = computed(() => `${storagePrefix}${toValue(workKey)}`)
 
   const readStoredUnit = () => {
-    const stored = parseStoredState(activeStorage()?.getItem(storageKey.value) ?? null)
-    return positiveInteger(stored.unit)
+    try {
+      const stored = parseStoredState(activeStorage()?.getItem(storageKey.value) ?? null)
+      return positiveInteger(stored.unit)
+    } catch {
+      return undefined
+    }
   }
 
   const persistProgressUnit = () => {
     if (!mounted.value || state.mode !== 'progress') return
-    activeStorage()?.setItem(storageKey.value, JSON.stringify({ unit: state.unit }))
+    try {
+      activeStorage()?.setItem(storageKey.value, JSON.stringify({ unit: state.unit }))
+    } catch {
+      // Progress persistence is best-effort; state and URL remain authoritative.
+    }
   }
 
   const syncQuery = async (generation: number) => {

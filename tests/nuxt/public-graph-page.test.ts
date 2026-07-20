@@ -5,12 +5,14 @@ import { createError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import SpoilerControl from '../../app/components/relationship/SpoilerControl.vue'
+import GraphToolbar from '../../app/components/relationship/GraphToolbar.vue'
 import { useGraphViewState } from '../../app/composables/useGraphViewState'
 import CataloguePage from '../../app/pages/index.vue'
 import WorkPage from '../../app/pages/works/[slug].vue'
 import { fictionalWork } from '../fixtures/fictional-work'
 
 mockComponent('RelationshipGraph', {
+  name: 'RelationshipGraph',
   props: ['graph', 'layoutMode', 'selectedKey'],
   setup(props) {
     return () => h('div', {
@@ -324,6 +326,135 @@ describe('useGraphViewState', () => {
     expect(route.query).toEqual({ campaign: 'reader', unit: '6', layout: 'faction' })
     expect(JSON.parse(values.get('relationship-diagram:view:work-b') ?? '{}')).toEqual({ unit: 8 })
   })
+
+  it('falls back safely when browser or injected storage cannot be read', async () => {
+    type TestQuery = Record<string, string | (string | null)[] | null | undefined>
+    const route = reactive({ query: {} as TestQuery })
+    const replace = vi.fn(async ({ query }: { query: TestQuery }) => {
+      route.query = { ...query }
+    })
+    const originalDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('storage unavailable')
+      }
+    })
+
+    let browserState!: ReturnType<typeof useGraphViewState>
+    let browserWrapper: ReturnType<typeof mount> | undefined
+    try {
+      expect(() => {
+        browserWrapper = mount(defineComponent({
+          setup() {
+            browserState = useGraphViewState('browser-storage', 4, { route, router: { replace } })
+            return () => null
+          }
+        }))
+      }).not.toThrow()
+      await flush()
+      expect(browserState.state.unit).toBe(1)
+      expect(route.query).toEqual({ unit: '1', layout: 'faction' })
+    } finally {
+      browserWrapper?.unmount()
+      if (originalDescriptor) Object.defineProperty(window, 'localStorage', originalDescriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+
+    const throwingStorage = {
+      getItem: vi.fn(() => { throw new Error('read denied') }),
+      setItem: vi.fn()
+    }
+    let injectedState!: ReturnType<typeof useGraphViewState>
+    let injectedWrapper: ReturnType<typeof mount> | undefined
+    expect(() => {
+      injectedWrapper = mount(defineComponent({
+        setup() {
+          injectedState = useGraphViewState('injected-storage', 5, {
+            route: reactive({ query: {} }),
+            router: { replace: vi.fn() },
+            storage: throwingStorage
+          })
+          return () => null
+        }
+      }))
+    }).not.toThrow()
+    await flush()
+    expect(injectedState.state.unit).toBe(1)
+    injectedWrapper?.unmount()
+  })
+
+  it('keeps state and URL updates working when progress storage writes fail', async () => {
+    type TestQuery = Record<string, string | (string | null)[] | null | undefined>
+    const route = reactive({ query: {} as TestQuery })
+    const replace = vi.fn(async ({ query }: { query: TestQuery }) => {
+      route.query = { ...query }
+    })
+    const storage = {
+      getItem: vi.fn(() => JSON.stringify({ unit: 2 })),
+      setItem: vi.fn(() => { throw new Error('quota denied') })
+    }
+    let graphState!: ReturnType<typeof useGraphViewState>
+    const wrapper = mount(defineComponent({
+      setup() {
+        graphState = useGraphViewState('write-failure', 5, { route, router: { replace }, storage })
+        return () => null
+      }
+    }))
+    await flush()
+
+    expect(() => graphState.setUnit(3)).not.toThrow()
+    await flush()
+    expect(graphState.state.unit).toBe(3)
+    expect(route.query).toEqual({ unit: '3', layout: 'faction' })
+
+    graphState.requestFullMode()
+    graphState.confirmFullMode()
+    graphState.setUnit(4)
+    expect(() => graphState.returnToProgress()).not.toThrow()
+    await flush()
+    expect(graphState.state).toMatchObject({ mode: 'progress', unit: 4 })
+    expect(route.query).toEqual({ unit: '4', layout: 'faction' })
+    wrapper.unmount()
+  })
+})
+
+describe('GraphToolbar accessibility', () => {
+  it('exposes search results as a labelled combobox and layout as pressed buttons', () => {
+    const wrapper = mount(GraphToolbar, {
+      props: {
+        search: 'Aria',
+        characters: [{ key: 'aria', name: 'Aria Venn', aliases: ['The Scout'] }],
+        factions: [],
+        factionKeys: [],
+        relationshipTypes: [],
+        layoutMode: 'faction',
+        characterCount: 1,
+        relationshipCount: 0
+      },
+      global: {
+        stubs: {
+          UInput: { template: '<input v-bind="$attrs">' },
+          UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
+          UCheckbox: true
+        }
+      }
+    })
+    const input = wrapper.get('[role="combobox"]')
+    const controls = input.attributes('aria-controls')
+
+    expect(input.attributes()).toMatchObject({
+      'aria-autocomplete': 'list',
+      'aria-expanded': 'true'
+    })
+    expect(controls).toBeTruthy()
+    expect(wrapper.get(`#${controls}`).attributes('role')).toBe('listbox')
+    expect(wrapper.get('[role="option"]').text()).toContain('Aria Venn')
+    expect(wrapper.get('[aria-live="polite"]').text()).toContain('找到 1')
+
+    const layoutButtons = wrapper.findAll('.graph-toolbar__layout button')
+    expect(layoutButtons.map(button => button.attributes('aria-pressed'))).toEqual(['true', 'false'])
+  })
 })
 
 describe('SpoilerControl', () => {
@@ -452,6 +583,27 @@ describe('public work graph page', () => {
       toolbar.vm.$emit('clear-focus')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-character-count')).toBe('3')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('clears a selected graph element when progress projection removes it', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await mountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      const toolbar = wrapper.findComponent(quietStubs.GraphToolbar)
+      toolbar.vm.$emit('select-character', 'cato')
+      await flush()
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
+
+      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      await flush()
+
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
     } finally {
       unregister()
     }

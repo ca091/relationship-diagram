@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 
 import type {
   Character,
@@ -28,6 +28,11 @@ const emit = defineEmits<{
   'clear-focus': []
 }>()
 
+const componentId = useId()
+const searchInputId = `${componentId}-character-search`
+const searchResultsId = `${componentId}-character-results`
+const searchAnnouncementId = `${componentId}-character-announcement`
+
 const relationOptions: readonly { value: RelationshipType, label: string }[] = [
   { value: 'family', label: '亲属' },
   { value: 'romance', label: '情感' },
@@ -49,6 +54,13 @@ const searchResults = computed(() => {
   )).slice(0, 5)
 })
 
+const searchAnnouncement = computed(() => {
+  if (!props.search.trim()) return ''
+  return searchResults.value.length > 0
+    ? `找到 ${searchResults.value.length} 个人物。`
+    : '没有匹配人物。'
+})
+
 const toggleFaction = (key: string, checked: boolean | 'indeterminate') => {
   const next = new Set(props.factionKeys)
   if (checked === true) next.add(key)
@@ -67,26 +79,47 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
 <template>
   <section class="graph-toolbar" aria-label="关系图筛选与布局">
     <div class="graph-toolbar__search">
-      <label for="character-search">查找人物</label>
+      <label :for="searchInputId">查找人物</label>
       <UInput
-        id="character-search"
+        :id="searchInputId"
         :model-value="search"
         icon="i-lucide-search"
         placeholder="输入姓名或别名"
         autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        :aria-expanded="Boolean(search.trim() && searchResults.length)"
+        :aria-controls="search.trim() ? searchResultsId : undefined"
+        :aria-describedby="searchAnnouncementId"
         @update:model-value="value => emit('update:search', String(value ?? ''))"
       />
-      <div v-if="search && searchResults.length" class="graph-toolbar__results" aria-label="人物搜索结果">
+      <div
+        v-if="search && searchResults.length"
+        :id="searchResultsId"
+        class="graph-toolbar__results"
+        role="listbox"
+        aria-label="人物搜索结果"
+      >
         <button
-          v-for="character in searchResults"
+          v-for="(character, index) in searchResults"
+          :id="`${searchResultsId}-option-${index}`"
           :key="character.key"
           type="button"
+          role="option"
+          :aria-selected="focusCharacterKey === character.key"
           @click="emit('select-character', character.key)"
         >
           {{ character.name }}
         </button>
       </div>
-      <span v-else-if="search" class="graph-toolbar__no-result">没有匹配人物</span>
+      <span v-else-if="search" class="graph-toolbar__no-result" aria-hidden="true">没有匹配人物</span>
+      <p
+        :id="searchAnnouncementId"
+        class="graph-toolbar__announcement"
+        aria-live="polite"
+      >
+        {{ searchAnnouncement }}
+      </p>
     </div>
 
     <fieldset v-if="factions.length" class="graph-toolbar__filters">
@@ -118,6 +151,7 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
           size="xs"
           color="neutral"
           :variant="layoutMode === 'faction' ? 'solid' : 'ghost'"
+          :aria-pressed="layoutMode === 'faction'"
           @click="emit('update:layout-mode', 'faction')"
         >
           阵营
@@ -126,6 +160,7 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
           size="xs"
           color="neutral"
           :variant="layoutMode === 'free' ? 'solid' : 'ghost'"
+          :aria-pressed="layoutMode === 'free'"
           @click="emit('update:layout-mode', 'free')"
         >
           自由
@@ -209,6 +244,18 @@ const toggleRelationshipType = (type: RelationshipType, checked: boolean | 'inde
 .graph-toolbar__no-result {
   color: #64748b;
   font-size: 0.75rem;
+}
+
+.graph-toolbar__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .graph-toolbar__filters {

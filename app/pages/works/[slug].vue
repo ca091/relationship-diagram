@@ -57,6 +57,13 @@ const projectedGraph = computed(() => (
   graph.value ? projectGraph(graph.value, projectionState.value) : undefined
 ))
 
+watch([projectedGraph, selectedKey], ([projected, key]) => {
+  if (!projected || !key) return
+  const remainsVisible = projected.characters.some(character => character.key === key)
+    || projected.relationships.some(relationship => relationship.key === key)
+  if (!remainsVisible) selectedKey.value = undefined
+}, { flush: 'sync' })
+
 const handleCharacterSelection = (key: string) => {
   selectedKey.value = key
   view.setFocusCharacter(key)
