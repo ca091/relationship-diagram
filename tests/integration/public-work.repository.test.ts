@@ -25,6 +25,8 @@ const ids = {
   work: '00000000-0000-4000-8000-000000000001',
   emptyWork: '00000000-0000-4000-8000-000000000002',
   otherWork: '00000000-0000-4000-8000-000000000003',
+  catalogueWorkB: '00000000-0000-4000-8000-000000000004',
+  catalogueWorkA: '00000000-0000-4000-8000-000000000005',
   publishedRevision: '00000000-0000-4000-8000-000000000011',
   draftRevision: '00000000-0000-4000-8000-000000000012',
   otherRevision: '00000000-0000-4000-8000-000000000013'
@@ -34,7 +36,13 @@ const database = createDatabase(databaseUrl)
 const repository = createPublicWorkRepository(database.db)
 
 async function cleanTestRows() {
-  await database.db.delete(works).where(inArray(works.id, [ids.work, ids.emptyWork, ids.otherWork]))
+  await database.db.delete(works).where(inArray(works.id, [
+    ids.work,
+    ids.emptyWork,
+    ids.otherWork,
+    ids.catalogueWorkA,
+    ids.catalogueWorkB
+  ]))
 }
 
 async function seedPublishedSnapshot() {
@@ -238,6 +246,62 @@ afterAll(async () => {
 })
 
 describe('public work repository', () => {
+  it('lists only current published revisions in deterministic title and slug order', async () => {
+    await database.db.insert(works).values([
+      {
+        id: ids.catalogueWorkB,
+        slug: 'alpha-b-repository-test',
+        title: 'Alpha Work',
+        unitType: 'chapter',
+        totalUnits: 2
+      },
+      {
+        id: ids.catalogueWorkA,
+        slug: 'alpha-a-repository-test',
+        title: 'Alpha Work',
+        unitType: 'episode',
+        totalUnits: 3
+      }
+    ])
+    await database.db.insert(workRevisions).values([
+      {
+        id: '00000000-0000-4000-8000-000000000014',
+        workId: ids.catalogueWorkB,
+        version: 1,
+        status: 'published'
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000015',
+        workId: ids.catalogueWorkA,
+        version: 2,
+        status: 'published'
+      }
+    ])
+    await database.db.update(works)
+      .set({ currentPublishedRevisionId: '00000000-0000-4000-8000-000000000014' })
+      .where(eq(works.id, ids.catalogueWorkB))
+    await database.db.update(works)
+      .set({ currentPublishedRevisionId: '00000000-0000-4000-8000-000000000015' })
+      .where(eq(works.id, ids.catalogueWorkA))
+
+    const catalogue = await repository.listPublishedWorks()
+
+    expect(catalogue.map(work => work.slug)).toEqual([
+      'alpha-a-repository-test',
+      'alpha-b-repository-test',
+      'the-signal-repository-test'
+    ])
+    expect(catalogue[0]).toEqual({
+      id: ids.catalogueWorkA,
+      slug: 'alpha-a-repository-test',
+      title: 'Alpha Work',
+      unitType: 'episode',
+      totalUnits: 3,
+      revision: { id: '00000000-0000-4000-8000-000000000015', version: 2 }
+    })
+    expect(JSON.stringify(catalogue)).not.toMatch(/draft|currentPublishedRevisionId|publishedAt/i)
+  })
+
   it('follows the published pointer instead of a newer draft revision', async () => {
     const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
 

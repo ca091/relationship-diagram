@@ -11,7 +11,51 @@ import {
   works
 } from '../../database/schema'
 
+export interface PublishedWorkSummaryDTO {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly unitType: 'episode' | 'chapter'
+  readonly totalUnits: number
+  readonly revision: {
+    readonly id: string
+    readonly version: number
+  }
+}
+
 export function createPublicWorkRepository(db: Database) {
+  async function listPublishedWorks(): Promise<readonly PublishedWorkSummaryDTO[]> {
+    const rows = await db
+      .select({
+        id: works.id,
+        slug: works.slug,
+        title: works.title,
+        unitType: works.unitType,
+        totalUnits: works.totalUnits,
+        revisionId: workRevisions.id,
+        revisionVersion: workRevisions.version
+      })
+      .from(works)
+      .innerJoin(workRevisions, and(
+        eq(workRevisions.id, works.currentPublishedRevisionId),
+        eq(workRevisions.workId, works.id),
+        eq(workRevisions.status, 'published')
+      ))
+      .orderBy(asc(works.title), asc(works.slug))
+
+    return rows.map(row => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      unitType: row.unitType,
+      totalUnits: row.totalUnits,
+      revision: {
+        id: row.revisionId,
+        version: row.revisionVersion
+      }
+    }))
+  }
+
   async function getPublishedGraphBySlug(slug: string): Promise<WorkGraphDTO | null> {
     const [snapshot] = await db
       .select({
@@ -100,9 +144,13 @@ export function createPublicWorkRepository(db: Database) {
     })
   }
 
-  return { getPublishedGraphBySlug }
+  return { getPublishedGraphBySlug, listPublishedWorks }
 }
 
 export function getPublishedGraphBySlug(slug: string): Promise<WorkGraphDTO | null> {
   return createPublicWorkRepository(getDatabase()).getPublishedGraphBySlug(slug)
+}
+
+export function listPublishedWorks(): Promise<readonly PublishedWorkSummaryDTO[]> {
+  return createPublicWorkRepository(getDatabase()).listPublishedWorks()
 }
