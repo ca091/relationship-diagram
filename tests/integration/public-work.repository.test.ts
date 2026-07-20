@@ -1,0 +1,295 @@
+// @vitest-environment node
+
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { eq, inArray } from 'drizzle-orm'
+
+import { workGraphSchema } from '../../app/features/graph/graph.schema'
+import { createDatabase } from '../../server/database/client'
+import {
+  characters,
+  factions,
+  graphLayouts,
+  relationships,
+  workRevisions,
+  works
+} from '../../server/database/schema'
+import { createPublicWorkRepository } from '../../server/features/works/public-work.repository'
+
+const databaseUrl = process.env.TEST_DATABASE_URL
+
+if (!databaseUrl) {
+  throw new Error('TEST_DATABASE_URL is required for public work repository integration tests')
+}
+
+const ids = {
+  work: '00000000-0000-4000-8000-000000000001',
+  emptyWork: '00000000-0000-4000-8000-000000000002',
+  otherWork: '00000000-0000-4000-8000-000000000003',
+  publishedRevision: '00000000-0000-4000-8000-000000000011',
+  draftRevision: '00000000-0000-4000-8000-000000000012',
+  otherRevision: '00000000-0000-4000-8000-000000000013'
+} as const
+
+const database = createDatabase(databaseUrl)
+const repository = createPublicWorkRepository(database.db)
+
+async function cleanTestRows() {
+  await database.db.delete(works).where(inArray(works.id, [ids.work, ids.emptyWork, ids.otherWork]))
+}
+
+async function seedPublishedSnapshot() {
+  await database.db.insert(works).values([
+    {
+      id: ids.work,
+      slug: 'the-signal-repository-test',
+      title: 'The Signal',
+      unitType: 'episode',
+      totalUnits: 4
+    },
+    {
+      id: ids.emptyWork,
+      slug: 'empty-repository-test',
+      title: 'Empty Work',
+      unitType: 'chapter',
+      totalUnits: 1
+    },
+    {
+      id: ids.otherWork,
+      slug: 'other-repository-test',
+      title: 'Other Work',
+      unitType: 'episode',
+      totalUnits: 1
+    }
+  ])
+
+  await database.db.insert(workRevisions).values([
+    {
+      id: ids.publishedRevision,
+      workId: ids.work,
+      version: 1,
+      status: 'published',
+      publishedAt: new Date('2026-01-01T00:00:00.000Z')
+    },
+    {
+      id: ids.draftRevision,
+      workId: ids.work,
+      version: 2,
+      status: 'draft'
+    },
+    {
+      id: ids.otherRevision,
+      workId: ids.otherWork,
+      version: 1,
+      status: 'published',
+      publishedAt: new Date('2026-01-01T00:00:00.000Z')
+    }
+  ])
+
+  await database.db.update(works)
+    .set({ currentPublishedRevisionId: ids.publishedRevision })
+    .where(eq(works.id, ids.work))
+
+  await database.db.insert(factions).values([
+    {
+      id: '00000000-0000-4000-8000-000000000102',
+      revisionId: ids.publishedRevision,
+      stableKey: 'freefolk',
+      name: 'Freefolk',
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000101',
+      revisionId: ids.publishedRevision,
+      stableKey: 'wardens',
+      name: 'Wardens',
+      description: 'Keepers of the city gates.',
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000103',
+      revisionId: ids.draftRevision,
+      stableKey: 'draft-faction',
+      name: 'Draft Faction',
+      sortOrder: 1
+    }
+  ])
+
+  await database.db.insert(characters).values([
+    {
+      id: '00000000-0000-4000-8000-000000000202',
+      revisionId: ids.publishedRevision,
+      stableKey: 'borin',
+      name: 'Borin Hale',
+      aliases: [],
+      summary: 'A Freefolk guide who aids Aria.',
+      factionKey: 'freefolk',
+      importance: 2,
+      introducedAt: 2,
+      revealedAt: 2,
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000201',
+      revisionId: ids.publishedRevision,
+      stableKey: 'aria',
+      name: 'Aria Venn',
+      aliases: ['The Scout'],
+      summary: 'A Warden scout following a strange signal.',
+      factionKey: 'wardens',
+      importance: 3,
+      introducedAt: 1,
+      revealedAt: 1,
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000203',
+      revisionId: ids.draftRevision,
+      stableKey: 'draft-character',
+      name: 'Draft Character',
+      aliases: ['Draft Alias'],
+      summary: 'Draft-only character data.',
+      factionKey: 'draft-faction',
+      importance: 1,
+      introducedAt: 1,
+      revealedAt: 1,
+      sortOrder: 1
+    }
+  ])
+
+  await database.db.insert(relationships).values([
+    {
+      id: '00000000-0000-4000-8000-000000000302',
+      revisionId: ids.publishedRevision,
+      stableKey: 'borin:loyalty:aria',
+      sourceKey: 'borin',
+      targetKey: 'aria',
+      type: 'loyalty',
+      label: 'Returns the favor',
+      directed: true,
+      strength: 1,
+      activeFrom: 2,
+      revealedAt: 2,
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000301',
+      revisionId: ids.publishedRevision,
+      stableKey: 'aria:friend:borin',
+      sourceKey: 'aria',
+      targetKey: 'borin',
+      type: 'friend',
+      label: 'Trusted allies',
+      directed: false,
+      strength: 2,
+      activeFrom: 2,
+      revealedAt: 2,
+      summary: 'They trust each other.',
+      sortOrder: 1
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000303',
+      revisionId: ids.draftRevision,
+      stableKey: 'draft-character:other:draft-character',
+      sourceKey: 'draft-character',
+      targetKey: 'draft-character',
+      type: 'other',
+      label: 'Draft Relationship',
+      directed: false,
+      strength: 1,
+      activeFrom: 1,
+      revealedAt: 1,
+      sortOrder: 1
+    }
+  ])
+
+  await database.db.insert(graphLayouts).values([
+    {
+      revisionId: ids.publishedRevision,
+      mode: 'free',
+      positions: { aria: { x: 999, y: 999 } }
+    },
+    {
+      revisionId: ids.publishedRevision,
+      mode: 'faction',
+      positions: {
+        aria: { x: 0, y: 0 },
+        borin: { x: 200, y: 0 }
+      }
+    },
+    {
+      revisionId: ids.draftRevision,
+      mode: 'faction',
+      positions: { 'draft-character': { x: 500, y: 500 } }
+    }
+  ])
+}
+
+beforeEach(async () => {
+  await cleanTestRows()
+  await seedPublishedSnapshot()
+})
+
+afterAll(async () => {
+  try {
+    await cleanTestRows()
+  } finally {
+    await database.close()
+  }
+})
+
+describe('public work repository', () => {
+  it('follows the published pointer instead of a newer draft revision', async () => {
+    const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
+
+    expect(graph?.revision).toEqual({ id: ids.publishedRevision, version: 1 })
+    expect(graph?.characters.map(character => character.key)).toEqual(['aria', 'borin'])
+    expect(JSON.stringify(graph)).not.toContain('draft-')
+  })
+
+  it('returns null for missing works and works without a published pointer', async () => {
+    await expect(repository.getPublishedGraphBySlug('missing-repository-test')).resolves.toBeNull()
+    await expect(repository.getPublishedGraphBySlug('empty-repository-test')).resolves.toBeNull()
+  })
+
+  it('rejects pointers to draft or foreign-work revisions', async () => {
+    await database.db.update(works)
+      .set({ currentPublishedRevisionId: ids.draftRevision })
+      .where(eq(works.id, ids.work))
+    await expect(repository.getPublishedGraphBySlug('the-signal-repository-test')).resolves.toBeNull()
+
+    await database.db.update(works)
+      .set({ currentPublishedRevisionId: ids.otherRevision })
+      .where(eq(works.id, ids.work))
+    await expect(repository.getPublishedGraphBySlug('the-signal-repository-test')).resolves.toBeNull()
+  })
+
+  it('orders snapshot collections by sort order and then database id', async () => {
+    const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
+
+    expect(graph?.factions.map(faction => faction.key)).toEqual(['wardens', 'freefolk'])
+    expect(graph?.characters.map(character => character.key)).toEqual(['aria', 'borin'])
+    expect(graph?.relationships.map(relationship => relationship.key)).toEqual([
+      'aria:friend:borin',
+      'borin:loyalty:aria'
+    ])
+  })
+
+  it('prefers faction layout, maps stable-key positions, and returns only the public DTO', async () => {
+    const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
+
+    expect(workGraphSchema.parse(graph)).toEqual(graph)
+    expect(graph?.layout).toEqual({
+      mode: 'faction',
+      positions: {
+        aria: { x: 0, y: 0 },
+        borin: { x: 200, y: 0 }
+      }
+    })
+    expect(graph).not.toHaveProperty('status')
+    expect(graph).not.toHaveProperty('revision.status')
+    expect(graph).not.toHaveProperty('currentPublishedRevisionId')
+    expect(graph?.factions[0]).not.toHaveProperty('id')
+    expect(graph?.characters[0]).not.toHaveProperty('sortOrder')
+    expect(JSON.stringify(graph)).not.toContain('draft')
+  })
+})
