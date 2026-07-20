@@ -1,7 +1,8 @@
+import cytoscape from 'cytoscape'
 import { describe, expect, it } from 'vitest'
 
 import { toCytoscapeElements } from '../../../app/features/graph/cytoscape-elements'
-import { cytoscapeStyles } from '../../../app/features/graph/cytoscape-styles'
+import { cytoscapeStyles, relationshipColors } from '../../../app/features/graph/cytoscape-styles'
 import { projectGraph } from '../../../app/features/graph/projection'
 import { fictionalWork } from '../../fixtures/fictional-work'
 
@@ -92,6 +93,9 @@ describe('toCytoscapeElements', () => {
 
     expect(factionAria?.position).toEqual({ x: 0, y: 0 })
     expect(freeAria?.position).toBeUndefined()
+    if (!factionAria?.position) throw new Error('Expected a saved position for Aria')
+    factionAria.position.x = 999
+    expect(graph.layout?.positions.aria.x).toBe(0)
     expect(rawGraph).toEqual(before)
   })
 
@@ -128,7 +132,33 @@ describe('toCytoscapeElements', () => {
     expect(friend?.data).not.toHaveProperty('summary')
     expect(friend?.data).not.toHaveProperty('evidence')
     expect(friend?.classes).toBe('relationship relationship--friend')
-    expect(enemy?.classes).toBe('relationship relationship--enemy is-directed')
+    expect(enemy?.classes).toBe('relationship relationship--enemy is-directed is-historical')
+  })
+
+  it('does not mark a relationship ending at the effective display unit as historical', () => {
+    const graph = projectGraph({
+      ...fictionalWork,
+      relationships: [{ ...fictionalWork.relationships[1], activeTo: fictionalWork.work.totalUnits }]
+    }, { mode: 'full', unit: 1 })
+
+    const elements = toCytoscapeElements(graph, { layoutMode: 'faction' })
+    const enemy = elements.find(element => element.data.id === 'relationship:aria:enemy:cato')
+
+    expect(enemy?.classes).not.toContain('is-historical')
+  })
+
+  it('initializes a valid headless Cytoscape graph from the adapter output', () => {
+    const elements = toCytoscapeElements(projectedWork(), { layoutMode: 'faction' })
+    const graph = cytoscape({ headless: true, elements, style: cytoscapeStyles })
+
+    try {
+      expect(graph.elements()).toHaveLength(elements.length)
+      expect(graph.getElementById('relationship:aria:friend:borin').source().id()).toBe('character:aria')
+      expect(graph.getElementById('relationship:aria:friend:borin').target().id()).toBe('character:borin')
+      expect(graph.getElementById('character:aria').parent().id()).toBe('faction:wardens')
+    } finally {
+      graph.destroy()
+    }
   })
 })
 
@@ -153,6 +183,15 @@ describe('cytoscapeStyles', () => {
       '.is-selected',
       '.is-muted'
     ]))
+    expect(selectors.indexOf('.is-muted')).toBeLessThan(selectors.indexOf('.is-selected'))
+
+    for (const [relationshipType, color] of Object.entries(relationshipColors)) {
+      const selector = `edge.relationship--${relationshipType}`
+      expect(cytoscapeStyles.find(block => block.selector === selector)?.style).toMatchObject({
+        'line-color': color,
+        'target-arrow-color': color
+      })
+    }
 
     for (const block of cytoscapeStyles) {
       expect(Object.values(block.style)).not.toContain(undefined)

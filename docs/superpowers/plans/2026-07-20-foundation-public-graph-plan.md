@@ -226,9 +226,16 @@ export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): Projec
       && relationship.activeFrom <= state.unit
       && (relationship.activeTo === undefined || relationship.activeTo >= state.unit)
   })
-  return { ...graph, characters, relationships }
+  return {
+    ...graph,
+    characters,
+    relationships,
+    projection: { mode: state.mode, unit: state.unit }
+  }
 }
 ```
+
+`ProjectedGraph` is branded and retains readonly `projection.mode` and `projection.unit` metadata. Consumers use that context for display-only state, such as rendering a relationship as historical, while raw `WorkGraphDTO` remains projection-free.
 
 - [ ] **Step 5: Add faction, relation-type and one-hop focus cases**
 

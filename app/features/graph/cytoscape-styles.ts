@@ -1,5 +1,28 @@
 import type cytoscape from 'cytoscape'
 
+import type { RelationshipType } from './graph.schema'
+
+export const relationshipColors = {
+  family: '#a16207',
+  romance: '#db2777',
+  friend: '#16a34a',
+  enemy: '#dc2626',
+  mentor: '#7c3aed',
+  loyalty: '#2563eb',
+  control: '#ea580c',
+  other: '#64748b'
+} satisfies Record<RelationshipType, string>
+
+const relationshipTypeStyles: cytoscape.StylesheetJson = (
+  Object.entries(relationshipColors) as [RelationshipType, string][]
+).map(([relationshipType, color]) => ({
+  selector: `edge.relationship--${relationshipType}`,
+  style: {
+    'line-color': color,
+    'target-arrow-color': color
+  }
+}))
+
 export const cytoscapeStyles: cytoscape.StylesheetJson = [
   {
     selector: 'node.character',
@@ -44,14 +67,7 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
       'text-background-padding': '2px'
     }
   },
-  { selector: 'edge.relationship--family', style: { 'line-color': '#a16207' } },
-  { selector: 'edge.relationship--romance', style: { 'line-color': '#db2777' } },
-  { selector: 'edge.relationship--friend', style: { 'line-color': '#16a34a' } },
-  { selector: 'edge.relationship--enemy', style: { 'line-color': '#dc2626' } },
-  { selector: 'edge.relationship--mentor', style: { 'line-color': '#7c3aed' } },
-  { selector: 'edge.relationship--loyalty', style: { 'line-color': '#2563eb' } },
-  { selector: 'edge.relationship--control', style: { 'line-color': '#ea580c' } },
-  { selector: 'edge.relationship--other', style: { 'line-color': '#64748b' } },
+  ...relationshipTypeStyles,
   {
     selector: 'edge.is-directed',
     style: {
@@ -60,6 +76,6 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
     }
   },
   { selector: '.is-historical', style: { opacity: 0.55 } },
-  { selector: '.is-selected', style: { opacity: 1 } },
-  { selector: '.is-muted', style: { opacity: 0.25 } }
+  { selector: '.is-muted', style: { opacity: 0.25 } },
+  { selector: '.is-selected', style: { opacity: 1 } }
 ]

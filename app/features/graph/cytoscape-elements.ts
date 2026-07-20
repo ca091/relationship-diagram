@@ -16,6 +16,9 @@ export function toCytoscapeElements(
   graph: ProjectedGraph,
   options: CytoscapeElementOptions
 ): cytoscape.ElementDefinition[] {
+  const effectiveDisplayUnit = graph.projection.mode === 'full'
+    ? graph.work.totalUnits
+    : graph.projection.unit
   const visibleFactionKeys = new Set(
     graph.characters.flatMap(character => character.factionKey ? [character.factionKey] : [])
   )
@@ -77,7 +80,10 @@ export function toCytoscapeElements(
     classes: [
       'relationship',
       `relationship--${relationship.type}`,
-      ...(relationship.directed ? ['is-directed'] : [])
+      ...(relationship.directed ? ['is-directed'] : []),
+      ...(relationship.activeTo !== undefined && relationship.activeTo < effectiveDisplayUnit
+        ? ['is-historical']
+        : [])
     ].join(' ')
   }))
 

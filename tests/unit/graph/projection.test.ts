@@ -15,11 +15,18 @@ describe('projectGraph', () => {
   it('shows every character and historical relationship in full mode', () => {
     const projected = projectGraph(fictionalWork, { mode: 'full', unit: 1 })
 
+    expect(projected.projection).toEqual({ mode: 'full', unit: 1 })
     expect(projected.characters.map(item => item.key)).toEqual(['aria', 'borin', 'cato'])
     expect(projected.relationships.map(item => item.key)).toEqual([
       'aria:friend:borin',
       'aria:enemy:cato'
     ])
+  })
+
+  it('preserves the progress display state on the branded projection', () => {
+    const projected = projectGraph(fictionalWork, { mode: 'progress', unit: 2 })
+
+    expect(projected.projection).toEqual({ mode: 'progress', unit: 2 })
   })
 
   it('removes faction-hidden endpoints and their relationships', () => {

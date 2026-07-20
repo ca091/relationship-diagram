@@ -167,5 +167,6 @@ export type Layout = DeepReadonly<z.infer<typeof layoutSchema>>
 export type WorkGraphDTO = z.output<typeof workGraphSchema>
 export type GraphViewState = DeepReadonly<z.infer<typeof graphViewStateSchema>>
 export type ProjectedGraph = WorkGraphDTO & {
+  readonly projection: Pick<GraphViewState, 'mode' | 'unit'>
   readonly [projectedGraphBrand]: true
 }
