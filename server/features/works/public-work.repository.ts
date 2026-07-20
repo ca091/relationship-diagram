@@ -37,13 +37,13 @@ export function createPublicWorkRepository(db: Database) {
     const [factionRows, characterRows, relationshipRows, layoutRows] = await Promise.all([
       db.select().from(factions)
         .where(eq(factions.revisionId, snapshot.revisionId))
-        .orderBy(asc(factions.sortOrder), asc(factions.id)),
+        .orderBy(asc(factions.sortOrder), asc(factions.stableKey)),
       db.select().from(characters)
         .where(eq(characters.revisionId, snapshot.revisionId))
-        .orderBy(asc(characters.sortOrder), asc(characters.id)),
+        .orderBy(asc(characters.sortOrder), asc(characters.stableKey)),
       db.select().from(relationships)
         .where(eq(relationships.revisionId, snapshot.revisionId))
-        .orderBy(asc(relationships.sortOrder), asc(relationships.id)),
+        .orderBy(asc(relationships.sortOrder), asc(relationships.stableKey)),
       db.select().from(graphLayouts)
         .where(eq(graphLayouts.revisionId, snapshot.revisionId))
     ])

@@ -10,8 +10,41 @@ export interface DatabaseHandle {
   close: () => Promise<void>
 }
 
-export function createDatabase(databaseUrl: string): DatabaseHandle {
-  const client = postgres(databaseUrl)
+export interface DatabaseEnvironment {
+  [key: string]: string | undefined
+  VERCEL?: string
+  DATABASE_POOL_MAX?: string
+  DATABASE_IDLE_TIMEOUT_SECONDS?: string
+}
+
+export interface DatabaseConnectionOptions {
+  max: number
+  idle_timeout: number
+  connect_timeout: number
+}
+
+const positiveInteger = (value: string | undefined): number | undefined => {
+  if (value === undefined) return undefined
+
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
+}
+
+export function resolveDatabaseOptions(
+  environment: DatabaseEnvironment
+): DatabaseConnectionOptions {
+  return {
+    max: positiveInteger(environment.DATABASE_POOL_MAX) ?? (environment.VERCEL ? 1 : 5),
+    idle_timeout: positiveInteger(environment.DATABASE_IDLE_TIMEOUT_SECONDS) ?? 20,
+    connect_timeout: 10
+  }
+}
+
+export function createDatabase(
+  databaseUrl: string,
+  environment: DatabaseEnvironment = process.env
+): DatabaseHandle {
+  const client = postgres(databaseUrl, resolveDatabaseOptions(environment))
 
   return {
     db: drizzle(client, { schema }),
@@ -38,6 +71,7 @@ export function getDatabase(): Database {
 export async function closeDatabase(): Promise<void> {
   if (!applicationDatabase) return
 
-  await applicationDatabase.close()
+  const database = applicationDatabase
   applicationDatabase = undefined
+  await database.close()
 }

@@ -116,7 +116,7 @@ async function seedPublishedSnapshot() {
 
   await database.db.insert(characters).values([
     {
-      id: '00000000-0000-4000-8000-000000000202',
+      id: '00000000-0000-4000-8000-000000000201',
       revisionId: ids.publishedRevision,
       stableKey: 'borin',
       name: 'Borin Hale',
@@ -129,7 +129,7 @@ async function seedPublishedSnapshot() {
       sortOrder: 1
     },
     {
-      id: '00000000-0000-4000-8000-000000000201',
+      id: '00000000-0000-4000-8000-000000000202',
       revisionId: ids.publishedRevision,
       stableKey: 'aria',
       name: 'Aria Venn',
@@ -158,7 +158,7 @@ async function seedPublishedSnapshot() {
 
   await database.db.insert(relationships).values([
     {
-      id: '00000000-0000-4000-8000-000000000302',
+      id: '00000000-0000-4000-8000-000000000301',
       revisionId: ids.publishedRevision,
       stableKey: 'borin:loyalty:aria',
       sourceKey: 'borin',
@@ -172,7 +172,7 @@ async function seedPublishedSnapshot() {
       sortOrder: 1
     },
     {
-      id: '00000000-0000-4000-8000-000000000301',
+      id: '00000000-0000-4000-8000-000000000302',
       revisionId: ids.publishedRevision,
       stableKey: 'aria:friend:borin',
       sourceKey: 'aria',
@@ -263,10 +263,10 @@ describe('public work repository', () => {
     await expect(repository.getPublishedGraphBySlug('the-signal-repository-test')).resolves.toBeNull()
   })
 
-  it('orders snapshot collections by sort order and then database id', async () => {
+  it('orders snapshot collections by sort order and then stable key', async () => {
     const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
 
-    expect(graph?.factions.map(faction => faction.key)).toEqual(['wardens', 'freefolk'])
+    expect(graph?.factions.map(faction => faction.key)).toEqual(['freefolk', 'wardens'])
     expect(graph?.characters.map(character => character.key)).toEqual(['aria', 'borin'])
     expect(graph?.relationships.map(relationship => relationship.key)).toEqual([
       'aria:friend:borin',

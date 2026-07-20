@@ -1,0 +1,1 @@
+CREATE DATABASE relationship_diagram_test;

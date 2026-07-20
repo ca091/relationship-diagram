@@ -136,11 +136,20 @@ services:
       POSTGRES_DB: relationship_diagram
     ports:
       - "127.0.0.1:5432:5432"
+    volumes:
+      - "./docker/postgres/init-test-database.sql:/docker-entrypoint-initdb.d/01-create-test-database.sql:ro"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d relationship_diagram"]
       interval: 2s
       timeout: 2s
       retries: 15
+```
+
+Create the isolated integration database on first container initialization:
+
+```sql
+-- docker/postgres/init-test-database.sql
+CREATE DATABASE relationship_diagram_test;
 ```
 
 Run: `pnpm test && pnpm typecheck && pnpm build`
@@ -325,9 +334,13 @@ git commit -m "feat(graph): add Cytoscape element adapter"
 - Create: `drizzle.config.ts`
 - Create: `server/database/client.ts`
 - Create: `server/database/schema.ts`
+- Create: `server/plugins/database.ts`
 - Create: `server/features/works/public-work.repository.ts`
 - Create: `tests/integration/public-work.repository.test.ts`
+- Create: `tests/unit/database/client.test.ts`
+- Create: `docker/postgres/init-test-database.sql`
 - Create: `.env.example`
+- Modify: `compose.yaml`
 
 - [ ] **Step 1: Write a repository integration test**
 
@@ -337,7 +350,7 @@ Start PostgreSQL first with `docker compose up -d db` and wait for the health ch
 
 - [ ] **Step 2: Run it to verify failure**
 
-Run: `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/relationship_diagram pnpm test -- tests/integration/public-work.repository.test.ts`
+Run: `TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm test tests/integration/public-work.repository.test.ts`
 
 Expected: FAIL because schema and repository do not exist.
 
@@ -362,7 +375,8 @@ Run:
 
 ```bash
 pnpm db:generate
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/relationship_diagram pnpm db:migrate
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram pnpm db:migrate
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm db:migrate
 ```
 
 Expected: migration creates all six tables and constraints.
