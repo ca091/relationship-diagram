@@ -1,7 +1,6 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import type { H3Event } from 'h3'
-import { ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { safeAdminRedirect } from '../../app/features/admin/navigation'
@@ -11,10 +10,10 @@ import { requireAdmin } from '../../server/utils/require-admin'
 
 const testState = vi.hoisted(() => ({
   currentRoute: { query: {} as Record<string, string> },
+  getClientSession: vi.fn(),
   getSession: vi.fn(),
   navigateTo: vi.fn(),
-  signInEmail: vi.fn(),
-  useSession: vi.fn()
+  signInEmail: vi.fn()
 }))
 
 vi.mock('../../server/auth/auth', () => ({
@@ -24,7 +23,7 @@ vi.mock('../../server/auth/auth', () => ({
 vi.mock('../../app/lib/auth-client', () => ({
   authClient: {
     signIn: { email: testState.signInEmail },
-    useSession: testState.useSession
+    useSession: vi.fn()
   }
 }))
 
@@ -67,7 +66,9 @@ describe('requireAdmin', () => {
 describe('administrator navigation', () => {
   beforeEach(() => {
     testState.navigateTo.mockReset()
-    testState.useSession.mockResolvedValue({ data: ref(null), error: ref(null), isPending: false })
+    testState.getClientSession.mockReset()
+    testState.getClientSession.mockResolvedValue(null)
+    vi.stubGlobal('$fetch', testState.getClientSession)
   })
 
   it('accepts only internal administrator redirect targets', () => {
@@ -93,21 +94,13 @@ describe('administrator navigation', () => {
     await adminMiddleware({ path: '/admin/login', fullPath: '/admin/login' } as never, {} as never)
     expect(testState.navigateTo).not.toHaveBeenCalled()
 
-    testState.useSession.mockResolvedValueOnce({
-      data: ref({ user: { id: 'admin-1', role: 'admin' } }),
-      error: ref(null),
-      isPending: false
-    })
+    testState.getClientSession.mockResolvedValueOnce({ user: { id: 'admin-1', role: 'admin' } })
     await adminMiddleware({ path: '/admin/login', fullPath: '/admin/login' } as never, {} as never)
     expect(testState.navigateTo).toHaveBeenCalledWith('/admin/works')
   })
 
   it('sends an authenticated non-admin to the public home page', async () => {
-    testState.useSession.mockResolvedValue({
-      data: ref({ user: { id: 'user-1', role: 'user' } }),
-      error: ref(null),
-      isPending: false
-    })
+    testState.getClientSession.mockResolvedValue({ user: { id: 'user-1', role: 'user' } })
 
     await adminMiddleware({ path: '/admin/works', fullPath: '/admin/works' } as never, {} as never)
     await adminMiddleware({ path: '/admin/login', fullPath: '/admin/login' } as never, {} as never)
@@ -115,6 +108,19 @@ describe('administrator navigation', () => {
     expect(testState.navigateTo).toHaveBeenNthCalledWith(1, '/')
     expect(testState.navigateTo).toHaveBeenNthCalledWith(2, '/')
     expect(testState.navigateTo).not.toHaveBeenCalledWith('/admin/works')
+  })
+
+  it('reads a fresh session after anonymous state changes', async () => {
+    testState.getClientSession
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ user: { id: 'admin-1', role: 'admin' } })
+
+    await adminMiddleware({ path: '/admin/works', fullPath: '/admin/works' } as never, {} as never)
+    testState.navigateTo.mockClear()
+    await adminMiddleware({ path: '/admin/works', fullPath: '/admin/works' } as never, {} as never)
+
+    expect(testState.getClientSession).toHaveBeenCalledTimes(2)
+    expect(testState.navigateTo).not.toHaveBeenCalled()
   })
 })
 
@@ -131,6 +137,12 @@ describe('administrator login page', () => {
     await wrapper.get('input[type="password"]').setValue('secret-password')
     return wrapper
   }
+
+  it('uses POST as the safe pre-hydration form fallback', async () => {
+    const wrapper = await mountSuspended(AdminLoginPage)
+
+    expect(wrapper.get('form').attributes('method')).toBe('post')
+  })
 
   it('shows one generic alert for failed credentials', async () => {
     testState.signInEmail.mockResolvedValueOnce({ error: { status: 401 } })

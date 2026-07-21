@@ -1,4 +1,11 @@
-import { createE2EDatabase, e2eFixtureIds, removeE2EFixture } from './test-database'
+import { closeDatabase } from '../../server/database/client'
+import {
+  createE2EDatabase,
+  e2eAdministrator,
+  e2eFixtureIds,
+  removeE2EFixture
+} from './test-database'
+import { resolveTestDatabaseUrl } from '../setup/test-database'
 
 const ids = {
   factionSignal: '00000000-0000-4000-8000-00000000e203',
@@ -108,7 +115,19 @@ export default async function globalSetup() {
         where id = ${e2eFixtureIds.work}
       `
     })
+
+    process.env.DATABASE_URL = resolveTestDatabaseUrl()
+    process.env.BETTER_AUTH_SECRET = 'e2e-only-better-auth-secret-at-least-32-characters'
+    process.env.BETTER_AUTH_URL = 'http://127.0.0.1:4173'
+    process.env.ADMIN_BOOTSTRAP_PASSWORD = e2eAdministrator.password
+    const { bootstrapAdministrator } = await import('../../scripts/create-admin')
+    await bootstrapAdministrator({
+      email: e2eAdministrator.email,
+      name: 'E2E Administrator'
+    })
   } finally {
+    delete process.env.ADMIN_BOOTSTRAP_PASSWORD
+    await closeDatabase()
     await sql.end()
   }
 }

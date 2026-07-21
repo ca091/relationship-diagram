@@ -91,7 +91,7 @@ async function signIn() {
           使用已登记的管理员凭据继续。
         </p>
 
-        <form class="login-form" @submit.prevent="signIn">
+        <form class="login-form" method="post" @submit.prevent="signIn">
           <label for="admin-email">邮箱</label>
           <input
             id="admin-email"

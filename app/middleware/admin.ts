@@ -1,16 +1,25 @@
 import { ADMIN_WORKSPACE_PATH, safeAdminRedirect } from '~/features/admin/navigation'
-import { authClient } from '~/lib/auth-client'
+
+interface AdminSession {
+  user?: {
+    role?: string | null
+  }
+}
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { data } = await authClient.useSession(useFetch)
+  const fetchOptions = import.meta.server
+    ? { headers: useRequestHeaders(['cookie']) }
+    : undefined
+  const session = await $fetch<AdminSession | null>('/api/auth/get-session', fetchOptions)
+    .catch(() => null)
   const isLogin = to.path === '/admin/login'
 
-  if (data.value?.user?.role === 'admin') {
+  if (session?.user?.role === 'admin') {
     if (isLogin) return navigateTo(ADMIN_WORKSPACE_PATH)
     return
   }
 
-  if (data.value?.user) return navigateTo('/')
+  if (session?.user) return navigateTo('/')
 
   if (isLogin) return
 

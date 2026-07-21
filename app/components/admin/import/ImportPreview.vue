@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import type { ImportPreviewDTO } from '~/features/admin/content'
+import ImportIssues from './ImportIssues.vue'
 
 const props = defineProps<{
   preview: ImportPreviewDTO | null

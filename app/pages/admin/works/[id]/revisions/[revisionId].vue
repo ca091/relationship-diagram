@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ImportPreview from '~/components/admin/import/ImportPreview.vue'
+import PublishChecklist from '~/components/admin/PublishChecklist.vue'
+
 definePageMeta({ middleware: 'admin' })
 
 const route = useRoute()

@@ -86,7 +86,7 @@ export function useAdminRevision(workId: string, revisionId: string) {
     }))
     if (!result || !data.value) return
     validation.value = result
-    data.value.revision.status = 'review'
+    await refresh()
   }
 
   async function publish(payload: { acknowledgedWarningIds: string[] }) {
@@ -99,7 +99,6 @@ export function useAdminRevision(workId: string, revisionId: string) {
       }
     }))
     if (!result || !data.value) return
-    data.value.revision.status = 'published'
     await navigateTo(`/works/${encodeURIComponent(data.value.work.slug)}`)
   }
 

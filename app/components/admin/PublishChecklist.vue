@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import type { RevisionStatus, RevisionValidationDTO } from '~/features/admin/content'
+import ImportIssues from './import/ImportIssues.vue'
 
 const props = defineProps<{
   revisionStatus: RevisionStatus
