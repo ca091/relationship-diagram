@@ -10,7 +10,7 @@
 
 ---
 
-**Depends on:** completion of `2026-07-20-admin-versioning-plan.md`
+**Depends on:** completion of `2026-07-21-admin-workspace-plan.md`, including its real-content rehearsal gate
 
 ## File map
 

@@ -99,7 +99,7 @@ JSON 被视为目标快照，而不是无上下文 patch。预览以 stable key 
 
 后续更新从当前发布版本克隆 draft，按 stable key 显示 added、updated 和 removed。若 `baseRevisionId` 已过期，草稿进入冲突状态且禁止发布。
 
-编辑器子组件只接收 typed model 并发出已校验 patch；页面统一管理保存状态、脏数据提醒和导航。校验响应包含 `contentVersion`；发布请求必须携带同一版本。发布按钮只有在最近一次校验没有 blocking issue、且校验后草稿未继续变化时才启用。warning 必须显式确认。
+编辑器子组件只接收 typed model 并发出已校验 patch；页面统一管理保存状态、脏数据提醒和导航。校验响应包含 `contentVersion`，并为每条 issue 提供由 code、实体类型和 stable key 组成的稳定 ID；发布请求必须携带同一版本。发布按钮只有在最近一次校验没有 blocking issue、且校验后草稿未继续变化时才启用。每条 warning ID 都必须显式确认。
 
 ## 7. 校验、错误与安全
 

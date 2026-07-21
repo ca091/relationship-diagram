@@ -199,12 +199,15 @@ docs/superpowers/             设计规格与分阶段实施计划
 
 ## 后续规划
 
-- [管理端版本审核计划](docs/superpowers/plans/2026-07-20-admin-versioning-plan.md)：管理员鉴权、草稿快照、人工编辑、版本 Diff、发布校验、原子发布和布局管理。**未实现。**
+- 管理端内容运营按三阶段实施：[工程与认证基础](docs/superpowers/plans/2026-07-21-admin-foundation-plan.md) → [版本与 JSON 导入服务](docs/superpowers/plans/2026-07-21-revision-import-plan.md) → [管理工作台与 V1/V2 发布](docs/superpowers/plans/2026-07-21-admin-workspace-plan.md)。**未实现。**
 - [AI 内容生产管线计划](docs/superpowers/plans/2026-07-20-ai-content-pipeline-plan.md)：作品识别、来源收集、结构化抽取、证据关联、实体归并、可恢复阶段任务和 `GraphPatch` 更新。**未实现。**
 
 ## 设计与实施文档
 
 - [整体设计规格](docs/superpowers/specs/2026-07-20-relationship-diagram-design.md)
 - [公开图谱基础实施计划](docs/superpowers/plans/2026-07-20-foundation-public-graph-plan.md)
-- [管理端版本审核计划](docs/superpowers/plans/2026-07-20-admin-versioning-plan.md)
+- [管理端内容运营设计](docs/superpowers/specs/2026-07-21-admin-content-operations-design.md)
+- [管理端工程与认证基础计划](docs/superpowers/plans/2026-07-21-admin-foundation-plan.md)
+- [版本与 JSON 导入服务计划](docs/superpowers/plans/2026-07-21-revision-import-plan.md)
+- [管理工作台与 V1/V2 发布计划](docs/superpowers/plans/2026-07-21-admin-workspace-plan.md)
 - [AI 内容生产管线计划](docs/superpowers/plans/2026-07-20-ai-content-pipeline-plan.md)

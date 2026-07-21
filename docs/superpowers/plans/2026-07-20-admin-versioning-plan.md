@@ -1,5 +1,7 @@
 # Admin Versioning and Publishing Implementation Plan
 
+> **Superseded:** The reviewed 2026-07-21 design replaces this plan with `2026-07-21-admin-foundation-plan.md`, `2026-07-21-revision-import-plan.md`, and `2026-07-21-admin-workspace-plan.md`. Keep this file only as historical context.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add authenticated manual content production, immutable revision snapshots, evidence-backed editing, graph layout preview, validation, diff and atomic publishing.
