@@ -1,4 +1,4 @@
-import type { Database } from '../../database/client'
+import { getDatabase, type Database } from '../../database/client'
 import {
   loadManagedRevisionSnapshot,
   replaceManagedRevision
@@ -78,4 +78,16 @@ export async function commitImport(
   }
 
   return replaceManagedRevision(db, { ...input, snapshot: normalized })
+}
+
+export function previewImportWithApplicationDatabase(
+  input: Parameters<typeof previewImport>[1]
+) {
+  return previewImport(getDatabase(), input)
+}
+
+export function commitImportWithApplicationDatabase(
+  input: Parameters<typeof commitImport>[1]
+) {
+  return commitImport(getDatabase(), input)
 }

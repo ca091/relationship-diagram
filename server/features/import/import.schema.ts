@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { layoutPositionsSchema, relationshipTypeSchema } from '../../../app/features/graph/graph.schema'
 import {
+  contentVersionSchema,
   contentOriginSchema,
   reviewStatusSchema,
   stableKeySchema,
@@ -10,6 +11,15 @@ import {
 
 export const IMPORT_MAX_BYTES = 1024 * 1024
 export const IMPORT_MAX_DEPTH = 20
+
+export const importPreviewBodySchema = z.object({
+  rawJson: z.string().min(1)
+})
+
+export const importCommitBodySchema = importPreviewBodySchema.extend({
+  contentVersion: contentVersionSchema,
+  previewHash: z.string().regex(/^[a-f0-9]{64}$/)
+})
 
 const plainText = (maximum: number) => z.string()
   .trim()
@@ -174,7 +184,7 @@ export const importSnapshotSchema = importSnapshotBaseSchema.superRefine((snapsh
 })
 
 export class ImportValidationError extends Error {
-  constructor(message: string, readonly cause?: unknown) {
+  constructor(message: string, override readonly cause?: unknown) {
     super(message)
     this.name = 'ImportValidationError'
   }

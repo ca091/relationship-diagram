@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 
 import { getDatabase, type Database } from '../../database/client'
 import { workRevisions, works } from '../../database/schema'
@@ -29,6 +29,75 @@ export function createManagedWork(db: Database, input: WorkCreate) {
 
 export function createManagedWorkWithApplicationDatabase(input: WorkCreate) {
   return createManagedWork(getDatabase(), input)
+}
+
+export async function listManagedWorks(db: Database) {
+  const rows = await db.select({
+    id: works.id,
+    slug: works.slug,
+    title: works.title,
+    unitType: works.unitType,
+    totalUnits: works.totalUnits,
+    currentPublishedRevisionId: works.currentPublishedRevisionId,
+    updatedAt: works.updatedAt,
+    revisionId: workRevisions.id,
+    version: workRevisions.version,
+    status: workRevisions.status,
+    revisionUpdatedAt: workRevisions.updatedAt
+  }).from(works)
+    .leftJoin(workRevisions, eq(workRevisions.workId, works.id))
+    .orderBy(desc(works.updatedAt), asc(workRevisions.version))
+
+  const grouped = new Map<string, {
+    id: string
+    slug: string
+    title: string
+    unitType: 'episode' | 'chapter'
+    totalUnits: number
+    updatedAt: Date
+    currentPublished?: { id: string, version: number }
+    activeRevision?: { id: string, version: number, status: 'draft' | 'review', updatedAt: Date }
+    history: { id: string, version: number, status: 'published' | 'archived' }[]
+  }>()
+
+  for (const row of rows) {
+    const item = grouped.get(row.id) ?? {
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      unitType: row.unitType,
+      totalUnits: row.totalUnits,
+      updatedAt: row.updatedAt,
+      history: []
+    }
+    if (row.revisionId && row.version && row.status && row.revisionUpdatedAt) {
+      if (row.revisionId === row.currentPublishedRevisionId && row.status === 'published') {
+        item.currentPublished = { id: row.revisionId, version: row.version }
+      } else if (row.status === 'draft' || row.status === 'review') {
+        item.activeRevision = {
+          id: row.revisionId,
+          version: row.version,
+          status: row.status,
+          updatedAt: row.revisionUpdatedAt
+        }
+      } else {
+        item.history.push({ id: row.revisionId, version: row.version, status: row.status })
+      }
+    }
+    grouped.set(row.id, item)
+  }
+  return [...grouped.values()]
+}
+
+export function listManagedWorksWithApplicationDatabase() {
+  return listManagedWorks(getDatabase())
+}
+
+export function getManagedRevisionWithApplicationDatabase(input: {
+  workId: string
+  revisionId: string
+}) {
+  return loadManagedRevisionSnapshot(getDatabase(), input.workId, input.revisionId)
 }
 
 export class InvalidRevisionTransitionError extends Error {
@@ -111,6 +180,30 @@ export async function submitManagedRevisionForReview(
   })
 }
 
+export async function returnManagedRevisionToDraft(
+  db: Database,
+  input: RevisionIdentity
+) {
+  return db.transaction(async (tx) => {
+    const [revision] = await tx.select().from(workRevisions).where(and(
+      eq(workRevisions.id, input.revisionId),
+      eq(workRevisions.workId, input.workId)
+    )).for('update').limit(1)
+    if (!revision) throw new RevisionNotFoundError()
+    if (revision.status !== 'review') throw new InvalidRevisionTransitionError()
+    if (revision.contentVersion !== input.contentVersion) throw new ContentVersionConflictError()
+    const [updated] = await tx.update(workRevisions).set({ status: 'draft' })
+      .where(eq(workRevisions.id, input.revisionId))
+      .returning({
+        revisionId: workRevisions.id,
+        status: workRevisions.status,
+        contentVersion: workRevisions.contentVersion
+      })
+    if (!updated) throw new RevisionNotFoundError()
+    return updated
+  })
+}
+
 export async function publishManagedRevision(
   db: Database,
   input: RevisionIdentity & { acknowledgedWarningIds: readonly string[] }
@@ -167,4 +260,22 @@ export async function publishManagedRevision(
     if (!published) throw new RevisionNotFoundError()
     return published
   })
+}
+
+export function validateManagedRevisionWithApplicationDatabase(input: RevisionIdentity) {
+  return validateManagedRevision(getDatabase(), input)
+}
+
+export function submitManagedRevisionForReviewWithApplicationDatabase(input: RevisionIdentity) {
+  return submitManagedRevisionForReview(getDatabase(), input)
+}
+
+export function returnManagedRevisionToDraftWithApplicationDatabase(input: RevisionIdentity) {
+  return returnManagedRevisionToDraft(getDatabase(), input)
+}
+
+export function publishManagedRevisionWithApplicationDatabase(
+  input: RevisionIdentity & { acknowledgedWarningIds: readonly string[] }
+) {
+  return publishManagedRevision(getDatabase(), input)
 }

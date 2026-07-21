@@ -122,6 +122,10 @@ export const versionedMutationSchema = z.object({
   contentVersion: contentVersionSchema
 })
 
+export const revisionStatusUpdateBodySchema = versionedMutationSchema.extend({
+  status: mutableRevisionStatusSchema
+})
+
 export const revisionRouteParamsSchema = z.object({
   id: z.string().uuid(),
   revisionId: z.string().uuid()
