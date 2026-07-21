@@ -335,15 +335,19 @@ describe('public work repository', () => {
     ])
   })
 
-  it('prefers faction layout, maps stable-key positions, and returns only the public DTO', async () => {
+  it('returns both saved layouts with stable-key positions and only the public DTO', async () => {
     const graph = await repository.getPublishedGraphBySlug('the-signal-repository-test')
 
     expect(workGraphSchema.parse(graph)).toEqual(graph)
-    expect(graph?.layout).toEqual({
-      mode: 'faction',
-      positions: {
-        aria: { x: 0, y: 0 },
-        borin: { x: 200, y: 0 }
+    expect(graph?.layouts).toEqual({
+      free: {
+        positions: { aria: { x: 999, y: 999 } }
+      },
+      faction: {
+        positions: {
+          aria: { x: 0, y: 0 },
+          borin: { x: 200, y: 0 }
+        }
       }
     })
     expect(graph).not.toHaveProperty('status')

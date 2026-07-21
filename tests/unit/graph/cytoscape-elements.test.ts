@@ -81,7 +81,7 @@ describe('toCytoscapeElements', () => {
     }
   })
 
-  it('uses bare stable keys for matching saved positions without mutating its input', () => {
+  it('selects saved positions for the active layout mode without mutating its input', () => {
     const rawGraph = structuredClone(fictionalWork)
     const before = structuredClone(rawGraph)
     const graph = projectGraph(rawGraph, { mode: 'full', unit: 1 })
@@ -91,11 +91,11 @@ describe('toCytoscapeElements', () => {
     const factionAria = factionElements.find(element => element.data.id === 'character:aria')
     const freeAria = freeElements.find(element => element.data.id === 'character:aria')
 
-    expect(factionAria?.position).toEqual({ x: 0, y: 0 })
-    expect(freeAria?.position).toBeUndefined()
+    expect(factionAria?.position).toEqual({ x: 20, y: 30 })
+    expect(freeAria?.position).toEqual({ x: 120, y: 130 })
     if (!factionAria?.position) throw new Error('Expected a saved position for Aria')
     factionAria.position.x = 999
-    expect(graph.layout?.positions.aria.x).toBe(0)
+    expect(graph.layouts.faction?.positions.aria?.x).toBe(20)
     expect(rawGraph).toEqual(before)
   })
 

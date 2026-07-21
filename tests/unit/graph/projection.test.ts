@@ -158,20 +158,25 @@ describe('projectGraph', () => {
     expect(projected.work).toBe(graph.work)
     expect(projected.revision).toBe(graph.revision)
     expect(projected.factions).toBe(graph.factions)
-    expect(projected.layout).toBe(graph.layout)
+    expect(projected.layouts).toBe(graph.layouts)
   })
 
   it('rejects representative invalid DTO shapes and ranges', () => {
-    const invalidSchemaVersion = { ...fictionalWork, schemaVersion: 2 }
+    const invalidSchemaVersion = { ...fictionalWork, schemaVersion: 1 }
     const invalidImportance = {
       ...fictionalWork,
       characters: [{ ...fictionalWork.characters[0], importance: 4 }]
     }
     const invalidPosition = {
       ...fictionalWork,
-      layout: {
-        ...fictionalWork.layout,
-        positions: { ...fictionalWork.layout.positions, aria: { x: Infinity, y: 0 } }
+      layouts: {
+        ...fictionalWork.layouts,
+        faction: {
+          positions: {
+            ...fictionalWork.layouts.faction.positions,
+            aria: { x: Infinity, y: 0 }
+          }
+        }
       }
     }
 

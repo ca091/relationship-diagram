@@ -1,5 +1,5 @@
 import type { WorkGraphDTO } from './graph.schema'
-import type { toCytoscapeElements } from './cytoscape-elements'
+import type { CytoscapeLayoutMode, toCytoscapeElements } from './cytoscape-elements'
 
 type Equal<Left, Right> = (
   <Value>() => Value extends Left ? 1 : 2
@@ -11,4 +11,6 @@ type Equal<Left, Right> = (
 
 type Assert<Value extends true> = Value
 type AdapterInput = Parameters<typeof toCytoscapeElements>[0]
+type AdapterOptions = Parameters<typeof toCytoscapeElements>[1]
 type _rawGraphCannotBeAdapted = Assert<Equal<WorkGraphDTO extends AdapterInput ? true : false, false>>
+type _adapterAcceptsBothLayoutModes = Assert<Equal<AdapterOptions['layoutMode'], CytoscapeLayoutMode>>

@@ -94,7 +94,7 @@ describe('public work API', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('etag')).toBe('"revision-revision-1"')
     expect(response.headers.get('cache-control')).toBe('public, max-age=60, stale-while-revalidate=300')
-    expect(body.schemaVersion).toBe(1)
+    expect(body.schemaVersion).toBe(2)
     expect(body.revision).toEqual({ id: 'revision-1', version: 1 })
     expect(JSON.stringify(body)).not.toMatch(/prompt|aiLog|currentPublishedRevisionId/i)
   })

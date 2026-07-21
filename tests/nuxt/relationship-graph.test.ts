@@ -230,9 +230,11 @@ describe('RelationshipGraph', () => {
   it('falls back to deterministic auto-layout when saved positions do not cover every character', async () => {
     const graph = projectGraph({
       ...fictionalWork,
-      layout: {
-        mode: 'faction',
-        positions: { aria: { x: 0, y: 0 }, borin: { x: 200, y: 0 } }
+      layouts: {
+        ...fictionalWork.layouts,
+        faction: {
+          positions: { aria: { x: 0, y: 0 }, borin: { x: 200, y: 0 } }
+        }
       }
     }, { mode: 'full', unit: 1 })
     const wrapper = mount(RelationshipGraph, {
@@ -268,13 +270,17 @@ describe('RelationshipGraph', () => {
   })
 
   it('preserves survivor positions and deterministically seeds newly revealed connected characters', async () => {
+    const graphWithoutFreePositions = (unit: number) => projectGraph({
+      ...fictionalWork,
+      layouts: { faction: fictionalWork.layouts.faction }
+    }, { mode: 'progress', unit })
     const wrapper = mount(RelationshipGraph, {
-      props: { graph: progressGraph(1), layoutMode: 'free' }
+      props: { graph: graphWithoutFreePositions(1), layoutMode: 'free' }
     })
     await nextTick()
     latestCore.setPosition('character:aria', { x: 120, y: 90 })
 
-    await wrapper.setProps({ graph: progressGraph(2) })
+    await wrapper.setProps({ graph: graphWithoutFreePositions(2) })
 
     expect(latestCore.position('character:aria')).toEqual({ x: 120, y: 90 })
     const firstSeed = latestCore.position('character:borin')
@@ -283,8 +289,8 @@ describe('RelationshipGraph', () => {
     if (!firstSeed) throw new Error('Expected a seed position for Borin')
     expect(Math.hypot(firstSeed.x - 120, firstSeed.y - 90)).toBeLessThanOrEqual(160)
 
-    await wrapper.setProps({ graph: progressGraph(1) })
-    await wrapper.setProps({ graph: progressGraph(2) })
+    await wrapper.setProps({ graph: graphWithoutFreePositions(1) })
+    await wrapper.setProps({ graph: graphWithoutFreePositions(2) })
 
     expect(latestCore.position('character:aria')).toEqual({ x: 120, y: 90 })
     expect(latestCore.position('character:borin')).toEqual(firstSeed)
@@ -301,15 +307,19 @@ describe('RelationshipGraph', () => {
 
     await wrapper.setProps({ graph: progressGraph(2) })
 
-    expect(latestCore.position('character:aria')).toEqual({ x: 0, y: 0 })
-    expect(latestCore.position('character:borin')).toEqual({ x: 200, y: 0 })
+    expect(latestCore.position('character:aria')).toEqual({ x: 20, y: 30 })
+    expect(latestCore.position('character:borin')).toEqual({ x: 120, y: 30 })
     expect(latestCore.layout).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('lays out only layout-mode switches without saved positions and supports explicit relayout', async () => {
+    const factionOnlyGraph = projectGraph({
+      ...fictionalWork,
+      layouts: { faction: fictionalWork.layouts.faction }
+    }, { mode: 'full', unit: 1 })
     const wrapper = mount(RelationshipGraph, {
-      props: { graph: fullGraph(), layoutMode: 'faction' }
+      props: { graph: factionOnlyGraph, layoutMode: 'faction' }
     })
     await nextTick()
 
@@ -330,12 +340,8 @@ describe('RelationshipGraph', () => {
   })
 
   it('runs preset layout when switching to a mode with complete saved positions', async () => {
-    const freeGraph = projectGraph({
-      ...fictionalWork,
-      layout: { ...fictionalWork.layout, mode: 'free' as const }
-    }, { mode: 'full', unit: 1 })
     const wrapper = mount(RelationshipGraph, {
-      props: { graph: freeGraph, layoutMode: 'faction' }
+      props: { graph: fullGraph(), layoutMode: 'faction' }
     })
     await nextTick()
 

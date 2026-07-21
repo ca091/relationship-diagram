@@ -52,19 +52,20 @@ export const relationshipSchema = z.object({
   summary: z.string().optional()
 })
 
-export const layoutSchema = z.object({
-  mode: z.enum(['faction', 'free']),
-  positions: z.record(
-    z.string().min(1),
-    z.object({
-      x: z.number().finite(),
-      y: z.number().finite()
-    })
-  )
+export const positionSchema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite()
+})
+
+export const layoutPositionsSchema = z.record(z.string().min(1), positionSchema)
+
+export const layoutsSchema = z.object({
+  faction: z.object({ positions: layoutPositionsSchema }).optional(),
+  free: z.object({ positions: layoutPositionsSchema }).optional()
 })
 
 const workGraphBaseSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   work: z.object({
     id: z.string().min(1),
     slug: z.string().min(1),
@@ -79,7 +80,7 @@ const workGraphBaseSchema = z.object({
   factions: z.array(factionSchema),
   characters: z.array(characterSchema),
   relationships: z.array(relationshipSchema),
-  layout: layoutSchema.optional()
+  layouts: layoutsSchema
 })
 
 const graphIssue = (context: z.RefinementCtx, path: PropertyKey[], message: string) => {
@@ -163,7 +164,7 @@ export type RelationshipType = z.infer<typeof relationshipTypeSchema>
 export type Faction = DeepReadonly<z.infer<typeof factionSchema>>
 export type Character = DeepReadonly<z.infer<typeof characterSchema>>
 export type Relationship = DeepReadonly<z.infer<typeof relationshipSchema>>
-export type Layout = DeepReadonly<z.infer<typeof layoutSchema>>
+export type Layouts = DeepReadonly<z.infer<typeof layoutsSchema>>
 export type WorkGraphDTO = z.output<typeof workGraphSchema>
 export type GraphViewState = DeepReadonly<z.infer<typeof graphViewStateSchema>>
 export type ProjectedGraph = WorkGraphDTO & {

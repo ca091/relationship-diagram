@@ -38,9 +38,8 @@ export function toCytoscapeElements(
     }))
 
   const characterNodes = graph.characters.map(character => {
-    const position = graph.layout?.mode === options.layoutMode
-      ? graph.layout.positions[character.key]
-      : undefined
+    const savedPositions = graph.layouts[options.layoutMode]?.positions
+    const position = savedPositions?.[character.key]
 
     return {
       group: 'nodes' as const,

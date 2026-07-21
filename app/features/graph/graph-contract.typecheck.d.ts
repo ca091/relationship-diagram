@@ -1,4 +1,4 @@
-import type { GraphViewState, ProjectedGraph, WorkGraphDTO } from './graph.schema'
+import type { GraphViewState, Layouts, ProjectedGraph, WorkGraphDTO } from './graph.schema'
 import { workGraphSchema } from './graph.schema'
 
 type Equal<Left, Right> = (
@@ -22,6 +22,9 @@ type _schemaOutputIsWorkGraphDTO = Assert<Equal<ParsedGraph, WorkGraphDTO>>
 type _rawGraphCannotBeProjected = Assert<Equal<WorkGraphDTO extends ProjectedGraph ? true : false, false>>
 type _characterArraysAreReadonly = Assert<Equal<'push' extends keyof WorkGraphDTO['characters'] ? true : false, false>>
 type _characterPropertiesAreReadonly = Assert<IsReadonly<WorkGraphDTO['characters'][number], 'name'>>
+type _layoutsMatchExportedType = Assert<Equal<WorkGraphDTO['layouts'], Layouts>>
+type _layoutsPropertyIsReadonly = Assert<IsReadonly<WorkGraphDTO, 'layouts'>>
+type _factionPositionsAreReadonly = Assert<IsReadonly<NonNullable<Layouts['faction']>, 'positions'>>
 type _viewStateFiltersAreReadonly = Assert<Equal<
   'push' extends keyof NonNullable<GraphViewState['factionKeys']> ? true : false,
   false

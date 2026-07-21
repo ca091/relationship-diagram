@@ -8,7 +8,8 @@ const ids = {
   characterQiao: '00000000-0000-4000-8000-00000000e213',
   relationshipSignal: '00000000-0000-4000-8000-00000000e221',
   relationshipHidden: '00000000-0000-4000-8000-00000000e222',
-  layout: '00000000-0000-4000-8000-00000000e231'
+  layoutFaction: '00000000-0000-4000-8000-00000000e231',
+  layoutFree: '00000000-0000-4000-8000-00000000e232'
 } as const
 
 export default async function globalSetup() {
@@ -78,16 +79,27 @@ export default async function globalSetup() {
       `
       await transaction`
         insert into graph_layouts (id, revision_id, mode, positions)
-        values (
-          ${ids.layout},
-          ${e2eFixtureIds.revision},
-          'faction',
-          ${transaction.json({
-            'lin-che': { x: 80, y: 120 },
-            'zhou-yan': { x: 320, y: 120 },
-            'qiao-yu': { x: 200, y: 320 }
-          })}
-        )
+        values
+          (
+            ${ids.layoutFaction},
+            ${e2eFixtureIds.revision},
+            'faction',
+            ${transaction.json({
+              'lin-che': { x: 80, y: 120 },
+              'zhou-yan': { x: 320, y: 120 },
+              'qiao-yu': { x: 200, y: 320 }
+            })}
+          ),
+          (
+            ${ids.layoutFree},
+            ${e2eFixtureIds.revision},
+            'free',
+            ${transaction.json({
+              'lin-che': { x: 140, y: 180 },
+              'zhou-yan': { x: 380, y: 180 },
+              'qiao-yu': { x: 260, y: 380 }
+            })}
+          )
       `
       await transaction`
         update works

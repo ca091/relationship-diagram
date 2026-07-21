@@ -1,7 +1,7 @@
 import type { WorkGraphDTO } from '../../app/features/graph/graph.schema'
 
 export const fictionalWork = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   work: {
     id: 'work-the-signal',
     slug: 'the-signal',
@@ -70,12 +70,20 @@ export const fictionalWork = {
       revealedAt: 3
     }
   ],
-  layout: {
-    mode: 'faction',
-    positions: {
-      aria: { x: 0, y: 0 },
-      borin: { x: 200, y: 0 },
-      cato: { x: 100, y: 180 }
+  layouts: {
+    faction: {
+      positions: {
+        aria: { x: 20, y: 30 },
+        borin: { x: 120, y: 30 },
+        cato: { x: 220, y: 30 }
+      }
+    },
+    free: {
+      positions: {
+        aria: { x: 120, y: 130 },
+        borin: { x: 220, y: 130 },
+        cato: { x: 320, y: 130 }
+      }
     }
   }
 } satisfies WorkGraphDTO

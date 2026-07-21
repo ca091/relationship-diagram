@@ -43,9 +43,11 @@ const hasCompleteSavedPositions = (
   graph: ProjectedGraph,
   layoutMode: CytoscapeLayoutMode
 ) => Boolean(
-  graph.layout
-  && graph.layout.mode === layoutMode
-  && graph.characters.every(character => Object.hasOwn(graph.layout?.positions ?? {}, character.key))
+  graph.layouts[layoutMode]
+  && graph.characters.every(character => Object.hasOwn(
+    graph.layouts[layoutMode]?.positions ?? {},
+    character.key
+  ))
 )
 
 const presetLayout: cytoscape.LayoutOptions = {

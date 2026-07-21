@@ -10,7 +10,7 @@ const characterCount = 100
 const relationshipCount = 500
 
 const referenceGraph = workGraphSchema.parse({
-  schemaVersion: 1,
+  schemaVersion: 2,
   work: {
     id: 'performance-work',
     slug: 'performance-work',
@@ -51,12 +51,13 @@ const referenceGraph = workGraphSchema.parse({
       revealedAt: (index % 20) + 1
     }
   }),
-  layout: {
-    mode: 'faction',
-    positions: Object.fromEntries(Array.from({ length: characterCount }, (_, index) => [
-      `character-${index}`,
-      { x: (index % 10) * 120, y: Math.floor(index / 10) * 100 }
-    ]))
+  layouts: {
+    faction: {
+      positions: Object.fromEntries(Array.from({ length: characterCount }, (_, index) => [
+        `character-${index}`,
+        { x: (index % 10) * 120, y: Math.floor(index / 10) * 100 }
+      ]))
+    }
   }
 })
 

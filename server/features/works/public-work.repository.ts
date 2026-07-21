@@ -8,7 +8,8 @@ import {
   graphLayouts,
   relationships,
   workRevisions,
-  works
+  works,
+  type GraphPositions
 } from '../../database/schema'
 
 export interface PublishedWorkSummaryDTO {
@@ -92,11 +93,13 @@ export function createPublicWorkRepository(db: Database) {
         .where(eq(graphLayouts.revisionId, snapshot.revisionId))
     ])
 
-    const layout = layoutRows.find(row => row.mode === 'faction')
-      ?? layoutRows.find(row => row.mode === 'free')
+    const mappedLayouts = Object.fromEntries(layoutRows.map(row => [
+      row.mode,
+      { positions: row.positions }
+    ])) as Partial<Record<'faction' | 'free', { positions: GraphPositions }>>
 
     return workGraphSchema.parse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       work: {
         id: snapshot.workId,
         slug: snapshot.slug,
@@ -138,9 +141,7 @@ export function createPublicWorkRepository(db: Database) {
         revealedAt: row.revealedAt,
         ...(row.summary === null ? {} : { summary: row.summary })
       })),
-      ...(layout
-        ? { layout: { mode: layout.mode, positions: layout.positions } }
-        : {})
+      layouts: mappedLayouts
     })
   }
 
