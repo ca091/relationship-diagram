@@ -16,6 +16,8 @@ import {
 
 import type { RelationshipType } from '../../app/features/graph/graph.schema'
 
+export * from './auth-schema'
+
 export const unitTypeEnum = pgEnum('unit_type', ['episode', 'chapter'])
 export const revisionStatusEnum = pgEnum('revision_status', [
   'draft',
