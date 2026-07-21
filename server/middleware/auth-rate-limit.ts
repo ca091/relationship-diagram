@@ -19,6 +19,7 @@ const SIGN_IN_WINDOW_SECONDS = 60
 export interface AuthRateLimitEnvironment {
   [key: string]: string | undefined
   AUTH_TRUST_X_FORWARDED_FOR?: string
+  NODE_ENV?: string
 }
 
 type RequestIpReader = typeof getRequestIP
@@ -44,6 +45,12 @@ export function resolveRateLimitClientAddress(
   const address = normalizeClientAddress(readRequestIP(event, {
     xForwardedFor: environment.AUTH_TRUST_X_FORWARDED_FOR === 'true'
   }))
+
+  if (!address
+    && environment.NODE_ENV === 'development'
+    && environment.AUTH_TRUST_X_FORWARDED_FOR !== 'true') {
+    return '127.0.0.1'
+  }
 
   if (!address) {
     throw createError({ statusCode: 503, statusMessage: 'Client address unavailable' })

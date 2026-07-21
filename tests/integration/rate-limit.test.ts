@@ -146,6 +146,14 @@ describe('administrator sign-in middleware', () => {
     )).toThrow(expect.objectContaining({ statusCode: 503 }))
   })
 
+  it('uses a loopback bucket when Nuxt development has no socket client IP', () => {
+    expect(resolveRateLimitClientAddress(
+      {} as H3Event,
+      { NODE_ENV: 'development' },
+      vi.fn().mockReturnValue(undefined)
+    )).toBe('127.0.0.1')
+  })
+
   it('rejects invalid addresses and canonicalizes equivalent IPv6 forms', () => {
     const environment = { AUTH_TRUST_X_FORWARDED_FOR: 'true' }
 
