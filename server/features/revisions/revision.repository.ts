@@ -39,6 +39,16 @@ export class ContentVersionConflictError extends Error {
 
 export interface ManagedRevisionSnapshot extends ComparableRevision {
   workId: string
+  work: {
+    slug: string
+    title: string
+    originalTitle?: string
+    description?: string
+    year?: number
+    coverUrl?: string
+    unitType: 'episode' | 'chapter'
+    totalUnits: number
+  }
   revision: {
     id: string
     workId: string
@@ -46,6 +56,62 @@ export interface ManagedRevisionSnapshot extends ComparableRevision {
     status: 'draft' | 'review' | 'published' | 'archived'
     baseRevisionId: string | null
     contentVersion: number
+  }
+  factions: readonly {
+    stableKey: string
+    name: string
+    description?: string
+    order: number
+    origin: 'manual' | 'ai'
+    reviewStatus: 'confirmed' | 'needs_review' | 'rejected'
+  }[]
+  characters: readonly {
+    stableKey: string
+    name: string
+    aliases: string[]
+    summary: string
+    avatarUrl?: string
+    factionKey?: string
+    importance: number
+    introducedAt: number
+    revealedAt: number
+    order: number
+    origin: 'manual' | 'ai'
+    reviewStatus: 'confirmed' | 'needs_review' | 'rejected'
+  }[]
+  relationships: readonly {
+    stableKey: string
+    sourceKey: string
+    targetKey: string
+    type: 'family' | 'romance' | 'friend' | 'enemy' | 'mentor' | 'loyalty' | 'control' | 'other'
+    label: string
+    directed: boolean
+    strength: number
+    activeFrom: number
+    activeTo?: number
+    revealedAt: number
+    summary?: string
+    order: number
+    origin: 'manual' | 'ai'
+    reviewStatus: 'confirmed' | 'needs_review' | 'rejected'
+  }[]
+  sources: readonly {
+    stableKey: string
+    url: string
+    title: string
+    domain: string
+    retrievedAt: Date
+    excerpt?: string
+  }[]
+  evidence: readonly {
+    stableKey: string
+    targetKind: 'character' | 'relationship'
+    targetKey: string
+    sourceKey: string
+  }[]
+  layouts: {
+    faction?: { positions: GraphPositions }
+    free?: { positions: GraphPositions }
   }
 }
 
@@ -89,7 +155,7 @@ export async function createEmptyManagedWork(db: Database, input: WorkCreate) {
 }
 
 export async function loadManagedRevisionSnapshot(
-  db: Database,
+  db: Pick<Database, 'select'>,
   workId: string,
   revisionId: string
 ): Promise<ManagedRevisionSnapshot> {
