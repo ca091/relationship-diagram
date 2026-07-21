@@ -8,6 +8,8 @@ import {
   type ComparableRevision,
   type RevisionDiff
 } from '../revisions/revision-diff'
+import { validateRevisionData } from '../revisions/revision-validation'
+import type { PublishIssue } from '../revisions/revision.schema'
 import {
   hashImportSnapshot,
   normalizeImportSnapshot,
@@ -43,7 +45,22 @@ export interface ImportPreview {
   previewHash: string
   normalized: NormalizedImportSnapshot
   diff: RevisionDiff
-  issues: readonly []
+  issues: readonly PublishIssue[]
+}
+
+function validateImportSnapshot(snapshot: NormalizedImportSnapshot): PublishIssue[] {
+  return validateRevisionData({
+    work: snapshot.work,
+    factions: snapshot.factions.map(({ key, ...item }) => ({ stableKey: key, ...item })),
+    characters: snapshot.characters.map(({ key, ...item }) => ({ stableKey: key, ...item })),
+    relationships: snapshot.relationships.map(({ key, ...item }) => ({ stableKey: key, ...item })),
+    sources: snapshot.sources.map(item => ({ stableKey: item.key })),
+    evidence: snapshot.evidence.map(item => ({
+      stableKey: `${item.targetKind}:${item.targetKey}:${item.sourceKey}`,
+      ...item
+    })),
+    layouts: snapshot.layouts
+  })
 }
 
 export async function previewImport(
@@ -58,7 +75,7 @@ export async function previewImport(
     previewHash: hashImportSnapshot(normalized),
     normalized,
     diff: diffRevisions(current, comparableImport(normalized)),
-    issues: []
+    issues: validateImportSnapshot(normalized)
   }
 }
 
