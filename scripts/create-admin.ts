@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url'
+import { loadEnvFile } from 'node:process'
 
 import { eq } from 'drizzle-orm'
 
@@ -21,6 +22,14 @@ interface Administrator {
 interface CliOptions {
   email?: string
   name?: string
+}
+
+export function loadAdminEnvironment(path = '.env') {
+  try {
+    loadEnvFile(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
 }
 
 function requirePassword(): string {
@@ -144,6 +153,7 @@ async function main() {
 
 const entrypoint = process.argv[1]
 if (entrypoint && import.meta.url === pathToFileURL(entrypoint).href) {
+  loadAdminEnvironment()
   main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : 'Failed to create administrator')
     process.exitCode = 1

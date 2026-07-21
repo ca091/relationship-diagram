@@ -136,7 +136,7 @@ ADMIN_BOOTSTRAP_PASSWORD='replace-with-a-strong-password' \
   pnpm admin:create -- --email admin@example.com --name 'Administrator'
 ```
 
-公开注册始终关闭；重复使用同一邮箱执行脚本会返回已有管理员，不会创建第二个管理员。
+脚本会自动读取仓库根目录的 `.env`，命令行显式设置的同名变量优先。公开注册始终关闭；重复使用同一邮箱执行脚本会返回已有管理员，不会创建第二个管理员。
 
 ## 常用命令
 
