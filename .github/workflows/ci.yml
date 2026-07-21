@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 env:
   BETTER_AUTH_SECRET: test-only-better-auth-secret-32-characters-minimum
   BETTER_AUTH_URL: http://127.0.0.1:4173
@@ -12,10 +15,10 @@ env:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17.8
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -31,11 +34,13 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 10.29.3
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

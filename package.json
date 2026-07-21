@@ -2,6 +2,7 @@
   "name": "relationship-diagram",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@10.29.3",
   "scripts": {
     "build": "nuxt build",
     "db:generate": "drizzle-kit generate",

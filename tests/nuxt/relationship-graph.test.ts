@@ -206,6 +206,56 @@ beforeEach(() => {
 })
 
 describe('RelationshipGraph', () => {
+  it('shows an accessible load error and retries initialization', async () => {
+    const loadError = new Error('Cytoscape download failed')
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    loadCytoscape.mockRejectedValueOnce(loadError)
+
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: fullGraph(), layoutMode: 'faction' }
+    })
+    await flushPromises()
+
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain('人物关系图加载失败')
+    expect(cytoscapeFactory).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledWith('Failed to initialize Cytoscape', loadError)
+
+    loadCytoscape.mockResolvedValueOnce({ default: cytoscapeFactory })
+    const retry = wrapper.get('button')
+    expect(retry.text()).toBe('重试')
+    await retry.trigger('click')
+    await flushPromises()
+
+    expect(cytoscapeFactory).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    wrapper.unmount()
+    consoleError.mockRestore()
+  })
+
+  it('silently ignores a load failure after unmount', async () => {
+    let rejectImport!: (error: Error) => void
+    loadCytoscape.mockReturnValueOnce(new Promise((_, reject) => {
+      rejectImport = reject
+    }))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: fullGraph(), layoutMode: 'faction' }
+    })
+    await nextTick()
+    wrapper.unmount()
+
+    rejectImport(new Error('Cytoscape download failed after unmount'))
+    await flushPromises()
+
+    expect(cytoscapeFactory).not.toHaveBeenCalled()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
   it('does not initialize Cytoscape when its import resolves after unmount', async () => {
     let resolveImport!: (module: { default: typeof cytoscapeFactory }) => void
     loadCytoscape.mockReturnValueOnce(new Promise((resolve) => {

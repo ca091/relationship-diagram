@@ -22,6 +22,8 @@ const emit = defineEmits<{
 }>()
 
 const graphContainer = ref<HTMLElement>()
+const isLoading = ref(false)
+const loadFailed = ref(false)
 let graphCore: cytoscape.Core | undefined
 let disposed = false
 let syncingSelection = false
@@ -227,21 +229,52 @@ const relayout = () => {
 
 defineExpose({ relayout })
 
-onMounted(async () => {
+const initializeGraph = async () => {
   const container = graphContainer.value
-  if (!container || graphCore) return
+  if (!container || disposed || graphCore || isLoading.value) return
 
-  const { default: cytoscape } = await loadCytoscape()
-  if (disposed || graphCore) return
+  isLoading.value = true
+  loadFailed.value = false
+  let initializedCore: cytoscape.Core | undefined
+  let interactionsBound = false
 
-  graphCore = cytoscape({
-    container,
-    elements: toCytoscapeElements(props.graph, { layoutMode: props.layoutMode }),
-    style: cytoscapeStyles,
-    layout: layoutFor(props.graph, props.layoutMode)
-  })
-  graphCore.on(interactionEvents, interactionSelector, handleInteraction)
-  syncSelection()
+  try {
+    const { default: cytoscape } = await loadCytoscape()
+    if (disposed || graphCore) return
+
+    initializedCore = cytoscape({
+      container,
+      elements: toCytoscapeElements(props.graph, { layoutMode: props.layoutMode }),
+      style: cytoscapeStyles,
+      layout: layoutFor(props.graph, props.layoutMode)
+    })
+    initializedCore.on(interactionEvents, interactionSelector, handleInteraction)
+    interactionsBound = true
+    graphCore = initializedCore
+    syncSelection()
+  } catch (error) {
+    if (graphCore === initializedCore) graphCore = undefined
+    if (initializedCore) {
+      try {
+        if (interactionsBound) {
+          initializedCore.off(interactionEvents, interactionSelector, handleInteraction)
+        }
+        initializedCore.destroy()
+      } catch (cleanupError) {
+        if (!disposed) console.error('Failed to clean up Cytoscape initialization', cleanupError)
+      }
+    }
+
+    if (disposed) return
+    loadFailed.value = true
+    console.error('Failed to initialize Cytoscape', error)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void initializeGraph()
 })
 
 watch(
@@ -275,17 +308,40 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    ref="graphContainer"
-    data-relationship-graph
-    class="relationship-graph"
-    role="region"
-    tabindex="0"
-    aria-label="人物关系图。选择人物或关系以查看详情。"
-  />
+  <div class="relationship-graph-shell">
+    <div
+      ref="graphContainer"
+      data-relationship-graph
+      class="relationship-graph"
+      role="region"
+      tabindex="0"
+      aria-label="人物关系图。选择人物或关系以查看详情。"
+      :aria-busy="isLoading || undefined"
+    />
+    <div
+      v-if="loadFailed"
+      class="relationship-graph-error"
+      role="alert"
+    >
+      <p>人物关系图加载失败。</p>
+      <button
+        type="button"
+        class="relationship-graph-error__retry"
+        @click="initializeGraph"
+      >
+        重试
+      </button>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.relationship-graph-shell {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
 .relationship-graph {
   min-block-size: 30rem;
   inline-size: 100%;
@@ -299,6 +355,40 @@ onBeforeUnmount(() => {
   background-size: 24px 24px;
   color: #172033;
   outline: 3px solid transparent;
+  outline-offset: 3px;
+}
+
+.relationship-graph-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.75rem;
+  background: rgb(247 249 252 / 96%);
+  color: #172033;
+  text-align: center;
+}
+
+.relationship-graph-error p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.relationship-graph-error__retry {
+  min-block-size: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #2563eb;
+  border-radius: 0.375rem;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.relationship-graph-error__retry:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 28%);
   outline-offset: 3px;
 }
 

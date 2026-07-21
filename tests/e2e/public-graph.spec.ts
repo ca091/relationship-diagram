@@ -19,6 +19,24 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
 
   const graph = page.locator('[data-relationship-graph]')
   await expect(graph).toBeVisible()
+  const canvas = page.locator('.work-stage__canvas')
+  const shell = page.locator('.relationship-graph-shell')
+  const [canvasBox, shellBox, graphBox] = await Promise.all([
+    canvas.boundingBox(),
+    shell.boundingBox(),
+    graph.boundingBox()
+  ])
+  expect(canvasBox).not.toBeNull()
+  expect(shellBox).not.toBeNull()
+  expect(graphBox).not.toBeNull()
+  if (!canvasBox || !shellBox || !graphBox) throw new Error('Expected rendered graph geometry')
+
+  const sizeTolerance = 2
+  expect(Math.abs(shellBox.height - canvasBox.height)).toBeLessThanOrEqual(sizeTolerance)
+  expect(Math.abs(graphBox.height - canvasBox.height)).toBeLessThanOrEqual(sizeTolerance)
+  expect(Math.abs(shellBox.width - canvasBox.width)).toBeLessThanOrEqual(sizeTolerance)
+  expect(Math.abs(graphBox.width - canvasBox.width)).toBeLessThanOrEqual(sizeTolerance)
+
   await graph.evaluate((element) => { element.setAttribute('data-e2e-instance', 'stable') })
   const progressSlider = page.getByRole('slider', { name: '阅读进度' })
   await expect(page.getByRole('slider', { name: 'Thumb' })).toHaveCount(0)
