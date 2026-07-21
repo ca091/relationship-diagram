@@ -16,6 +16,7 @@ export default async function globalSetup() {
   const sql = createE2EDatabase()
 
   try {
+    await sql`delete from rate_limit_buckets`
     await removeE2EFixture(sql)
     await sql.begin(async (transaction) => {
       await transaction`

@@ -29,6 +29,9 @@ export default defineConfig({
     env: {
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
+      BETTER_AUTH_SECRET: 'e2e-only-better-auth-secret-at-least-32-characters',
+      BETTER_AUTH_URL: baseURL,
+      AUTH_TRUST_X_FORWARDED_FOR: 'false',
       NUXT_DEVTOOLS_ENABLED: 'false'
     }
   },
@@ -38,6 +41,14 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         viewport: { width: 1440, height: 900 }
+      }
+    },
+    {
+      name: 'chromium-tablet',
+      use: {
+        browserName: 'chromium',
+        viewport: { width: 820, height: 900 },
+        hasTouch: true
       }
     },
     {

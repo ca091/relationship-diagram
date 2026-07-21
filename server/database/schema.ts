@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   boolean,
   check,
+  index,
   integer,
   jsonb,
   pgEnum,
@@ -137,9 +138,20 @@ export const graphLayouts = pgTable('graph_layouts', {
   unique('graph_layouts_revision_id_mode_unique').on(table.revisionId, table.mode)
 ])
 
+export const rateLimitBuckets = pgTable('rate_limit_buckets', {
+  bucketKey: varchar('bucket_key', { length: 255 }).notNull(),
+  windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+  requestCount: integer('request_count').notNull()
+}, table => [
+  index('rate_limit_buckets_window_start_idx').on(table.windowStart),
+  unique('rate_limit_buckets_key_window_unique').on(table.bucketKey, table.windowStart),
+  check('rate_limit_buckets_request_count_positive', sql`${table.requestCount} > 0`)
+])
+
 export type WorkRow = typeof works.$inferSelect
 export type WorkRevisionRow = typeof workRevisions.$inferSelect
 export type FactionRow = typeof factions.$inferSelect
 export type CharacterRow = typeof characters.$inferSelect
 export type RelationshipRow = typeof relationships.$inferSelect
 export type GraphLayoutRow = typeof graphLayouts.$inferSelect
+export type RateLimitBucketRow = typeof rateLimitBuckets.$inferSelect
