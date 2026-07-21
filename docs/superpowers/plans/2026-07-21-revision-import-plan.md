@@ -1,6 +1,6 @@
 # Revision and Import Services Implementation Plan
 
-**Status:** Next planned milestone; not yet implemented.
+**Status:** Superseded for execution ordering by `2026-07-21-multiversion-content-closure-plan.md`; retained as detailed service-layer reference.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

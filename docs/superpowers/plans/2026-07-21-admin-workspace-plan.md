@@ -1,6 +1,6 @@
 # Admin Authoring Workspace Implementation Plan
 
-**Status:** Not started; blocked on completion of the revision/import services milestone.
+**Status:** Superseded for execution ordering by `2026-07-21-multiversion-content-closure-plan.md`; retained as detailed UI reference.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
