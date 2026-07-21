@@ -1,5 +1,7 @@
 # AI Content Pipeline Implementation Plan
 
+**Status:** Not started; depends on the revision/import services and administration workspace.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let administrators search for a work, generate an evidence-backed structured draft through recoverable Vercel AI SDK stages, review it, and apply later AI updates as versioned GraphPatch proposals.

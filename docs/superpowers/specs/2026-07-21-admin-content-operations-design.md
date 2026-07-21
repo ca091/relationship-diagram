@@ -1,11 +1,11 @@
 # 管理端内容运营闭环设计
 
 日期：2026-07-21  
-状态：已确认，待实施计划
+状态：已确认；工程与认证基础已完成，内容服务与工作台待实施
 
 ## 1. 背景与目标
 
-当前仓库已经完成公开只读链路：发布快照查询、剧透安全投影、Cytoscape 图谱、语义列表、实体详情和 revision 一致性保护。Vitest、Playwright、类型检查和生产构建基线均可通过。当前产品断点是内容无法在应用内创建、审核和发布。
+当前仓库已经完成公开只读链路，以及管理端工程与认证基础：双布局图谱契约、延迟加载、CI、单管理员会话、服务端授权、数据库登录限流和响应式登录页均已落地。Vitest、Playwright、类型检查、生产构建和迁移一致性基线均可通过。当前产品断点仍是内容无法在应用内创建、审核和发布。
 
 本阶段目标是让单个管理员完成一部作品的 V1/V2 内容运营闭环：创建作品、通过 JSON 批量导入、使用表单修订、维护来源与双布局、检查 Diff、校验并原子发布。AI 内容生产不在本阶段实现；它必须复用本阶段的草稿和发布服务。
 
@@ -52,11 +52,11 @@ HTTP handler 仅负责管理员鉴权、Zod 输入解析、服务调用和错误
 - 内容实体增加 `origin: manual | ai` 和 `reviewStatus: confirmed | needs_review | rejected`；人工创建默认 `manual + confirmed`。
 - 新增 `sources`，保存 URL、标题、域名、检索时间和短摘录，不保存完整网页。
 - 新增 `evidence_links`，按 revision、目标类型和 stable key 关联证据。
-- 增加 Better Auth 所需表和 PostgreSQL 限流桶。
+- Better Auth 所需表和 PostgreSQL 限流桶已在工程基础阶段实现。
 - `work_revisions` 增加递增的 `contentVersion` 和 `updatedAt`；每次内容、证据或布局变更都递增版本，用于使旧校验结果失效。
 - draft 克隆必须复制实体、来源、证据及两种布局，同时保留 stable key、生成新行 ID。
 
-现有 `WorkGraphDTO.layout` 只能表达一种布局，但数据库允许 `faction` 和 `free`。在管理端布局功能之前，将公开契约升级为显式双布局，并将 `schemaVersion` 从 1 提升到 2：
+`WorkGraphDTO` 已升级为显式双布局，并将 `schemaVersion` 从 1 提升到 2：
 
 ```ts
 layouts: {

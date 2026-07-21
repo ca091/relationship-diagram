@@ -1,5 +1,7 @@
 # Admin Authoring Workspace Implementation Plan
 
+**Status:** Not started; blocked on completion of the revision/import services milestone.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver the browser-based workflow for JSON import, manual editing, evidence and dual-layout review, validation, Diff and V1/V2 publishing.

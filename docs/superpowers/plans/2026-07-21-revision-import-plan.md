@@ -1,5 +1,7 @@
 # Revision and Import Services Implementation Plan
 
+**Status:** Next planned milestone; not yet implemented.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add immutable draft/version services, evidence-aware validation, atomic publishing, and version-protected JSON snapshot import APIs.
@@ -10,7 +12,7 @@
 
 ---
 
-**Depends on:** completion of `docs/superpowers/plans/2026-07-21-admin-foundation-plan.md`
+**Depends on:** `docs/superpowers/plans/2026-07-21-admin-foundation-plan.md` (**completed 2026-07-21**)
 
 ## File map
 

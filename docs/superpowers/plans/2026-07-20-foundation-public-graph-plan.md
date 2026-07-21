@@ -1,5 +1,7 @@
 # Foundation and Public Graph Implementation Plan
 
+**Status:** Completed. The public snapshot, spoiler projection, interactive graph, semantic fallback, revision-consistent details, performance fixture, and responsive E2E coverage are present in `main`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Deliver a production-shaped public Nuxt page that reads a published PostgreSQL snapshot, applies spoiler-safe projection, and renders a stable Cytoscape relationship graph with an accessible list fallback.
@@ -62,7 +64,7 @@ compose.yaml                            Local PostgreSQL service
 - Create: `tests/setup/smoke.test.ts`
 - Create: `compose.yaml`
 
-- [ ] **Step 1: Install runtime packages**
+- [x] **Step 1: Install runtime packages**
 
 Run:
 
@@ -73,7 +75,7 @@ pnpm add -D drizzle-kit vitest @nuxt/test-utils @vue/test-utils happy-dom @playw
 
 Expected: dependencies resolve and `pnpm-lock.yaml` changes without peer dependency errors.
 
-- [ ] **Step 2: Add test and database scripts**
+- [x] **Step 2: Add test and database scripts**
 
 Add to `package.json`:
 
@@ -90,7 +92,7 @@ Add to `package.json`:
 }
 ```
 
-- [ ] **Step 3: Create a minimal Vitest configuration and smoke test**
+- [x] **Step 3: Create a minimal Vitest configuration and smoke test**
 
 ```ts
 // vitest.config.ts
@@ -110,7 +112,7 @@ describe('test setup', () => {
 })
 ```
 
-- [ ] **Step 4: Enable the application stylesheet**
+- [x] **Step 4: Enable the application stylesheet**
 
 Set `css: ['~/assets/css/main.css']` in `nuxt.config.ts` and create:
 
@@ -121,7 +123,7 @@ Set `css: ['~/assets/css/main.css']` in `nuxt.config.ts` and create:
 html, body, #__nuxt { min-height: 100%; }
 ```
 
-- [ ] **Step 5: Verify the baseline**
+- [x] **Step 5: Verify the baseline**
 
 Create the local database service:
 
@@ -156,7 +158,7 @@ Run: `pnpm test && pnpm typecheck && pnpm build`
 
 Expected: one passing test, a successful semantic typecheck, and a successful Nuxt production build.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add package.json pnpm-lock.yaml nuxt.config.ts vitest.config.ts app/assets/css/main.css tests/setup/smoke.test.ts compose.yaml
@@ -171,7 +173,7 @@ git commit -m "build: add graph and test foundations"
 - Create: `tests/fixtures/fictional-work.ts`
 - Create: `tests/unit/graph/projection.test.ts`
 
-- [ ] **Step 1: Write failing projection tests**
+- [x] **Step 1: Write failing projection tests**
 
 ```ts
 // tests/unit/graph/projection.test.ts
@@ -194,13 +196,13 @@ describe('projectGraph', () => {
 })
 ```
 
-- [ ] **Step 2: Run the test to verify failure**
+- [x] **Step 2: Run the test to verify failure**
 
 Run: `pnpm test -- tests/unit/graph/projection.test.ts`
 
 Expected: FAIL because `projectGraph` and graph schemas do not exist.
 
-- [ ] **Step 3: Implement shared schemas**
+- [x] **Step 3: Implement shared schemas**
 
 Define Zod schemas and inferred types for `WorkGraphDTO`, faction, character, relationship, layout and view state in `graph.schema.ts`. Use these exact relationship fields:
 
@@ -220,7 +222,7 @@ export const relationshipSchema = z.object({
 })
 ```
 
-- [ ] **Step 4: Implement minimal projection**
+- [x] **Step 4: Implement minimal projection**
 
 ```ts
 export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): ProjectedGraph {
@@ -246,17 +248,17 @@ export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): Projec
 
 `ProjectedGraph` is branded and retains readonly `projection.mode` and `projection.unit` metadata. Consumers use that context for display-only state, such as rendering a relationship as historical, while raw `WorkGraphDTO` remains projection-free.
 
-- [ ] **Step 5: Add faction, relation-type and one-hop focus cases**
+- [x] **Step 5: Add faction, relation-type and one-hop focus cases**
 
 Extend the failing tests first, then add optional `factionKeys`, `relationshipTypes` and `focusCharacterKey` fields to `GraphViewState`. Focus keeps the selected person plus direct neighbors and only connecting edges.
 
-- [ ] **Step 6: Run unit tests**
+- [x] **Step 6: Run unit tests**
 
 Run: `pnpm test -- tests/unit/graph/projection.test.ts`
 
 Expected: all projection cases PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/features/graph tests/fixtures/fictional-work.ts tests/unit/graph/projection.test.ts
@@ -270,7 +272,7 @@ git commit -m "feat(graph): add typed spoiler projection"
 - Create: `app/features/graph/cytoscape-styles.ts`
 - Create: `tests/unit/graph/cytoscape-elements.test.ts`
 
-- [ ] **Step 1: Write contract tests**
+- [x] **Step 1: Write contract tests**
 
 Test that all element IDs are unique, every edge endpoint exists, faction mode creates valid compound parents, free mode omits parents, and saved positions use bare character stable keys (for example, `aria`). Cytoscape character element IDs use `character:<key>`.
 
@@ -285,13 +287,13 @@ for (const edge of result.filter(item => item.group === 'edges')) {
 }
 ```
 
-- [ ] **Step 2: Verify the contract test fails**
+- [x] **Step 2: Verify the contract test fails**
 
 Run: `pnpm test -- tests/unit/graph/cytoscape-elements.test.ts`
 
 Expected: FAIL because the adapter does not exist.
 
-- [ ] **Step 3: Implement the adapter**
+- [x] **Step 3: Implement the adapter**
 
 Create faction nodes as `faction:<key>`, character nodes as `character:<key>`, and edges as `relationship:<key>`. Return Cytoscape `ElementDefinition[]`; never place evidence or long summaries in `data`.
 
@@ -311,17 +313,17 @@ const characterNode = {
 }
 ```
 
-- [ ] **Step 4: Define graph styles as data-driven selectors**
+- [x] **Step 4: Define graph styles as data-driven selectors**
 
 Export a Cytoscape stylesheet with selectors for character, faction, edge relation types, directed arrows, historical edges, selected and muted classes. Do not hard-code generated classes in database records.
 
-- [ ] **Step 5: Run tests**
+- [x] **Step 5: Run tests**
 
 Run: `pnpm test -- tests/unit/graph/cytoscape-elements.test.ts`
 
 Expected: all adapter contract tests PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/features/graph/cytoscape-* tests/unit/graph/cytoscape-elements.test.ts
@@ -342,23 +344,23 @@ git commit -m "feat(graph): add Cytoscape element adapter"
 - Create: `.env.example`
 - Modify: `compose.yaml`
 
-- [ ] **Step 1: Write a repository integration test**
+- [x] **Step 1: Write a repository integration test**
 
 Using `TEST_DATABASE_URL`, insert one work with a draft and published revision. Assert `getPublishedGraphBySlug()` returns only the revision referenced by `currentPublishedRevisionId` and maps stable keys into `WorkGraphDTO`.
 
 Start PostgreSQL first with `docker compose up -d db` and wait for the health check to report healthy.
 
-- [ ] **Step 2: Run it to verify failure**
+- [x] **Step 2: Run it to verify failure**
 
 Run: `TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm test tests/integration/public-work.repository.test.ts`
 
 Expected: FAIL because schema and repository do not exist.
 
-- [ ] **Step 3: Define tables and constraints**
+- [x] **Step 3: Define tables and constraints**
 
 Create Drizzle tables for `works`, `workRevisions`, `factions`, `characters`, `relationships` and `graphLayouts`. Include unique constraints on `(revisionId, stableKey)` and a nullable self-consistent `currentPublishedRevisionId` foreign key added through migration ordering.
 
-- [ ] **Step 4: Implement the repository mapper**
+- [x] **Step 4: Implement the repository mapper**
 
 ```ts
 export async function getPublishedGraphBySlug(slug: string): Promise<WorkGraphDTO | null> {
@@ -369,7 +371,7 @@ export async function getPublishedGraphBySlug(slug: string): Promise<WorkGraphDT
 }
 ```
 
-- [ ] **Step 5: Generate and apply migrations**
+- [x] **Step 5: Generate and apply migrations**
 
 Run:
 
@@ -381,11 +383,11 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_te
 
 Expected: migration creates all six tables and constraints.
 
-- [ ] **Step 6: Run the integration test**
+- [x] **Step 6: Run the integration test**
 
 Expected: PASS and drafts never appear in the returned DTO.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add drizzle.config.ts server/database server/features/works tests/integration .env.example drizzle
@@ -402,17 +404,17 @@ git commit -m "feat(data): add published graph repository"
 - Create: `server/utils/http-cache.ts`
 - Create: `tests/nuxt/public-graph-api.test.ts`
 
-- [ ] **Step 1: Write failing Nuxt endpoint tests**
+- [x] **Step 1: Write failing Nuxt endpoint tests**
 
 Mock the repository and assert unpublished works return 404, graph responses include `schemaVersion` and an ETag derived from revision ID, and details do not expose AI logs.
 
-- [ ] **Step 2: Verify failure**
+- [x] **Step 2: Verify failure**
 
 Run: `pnpm test -- tests/nuxt/public-graph-api.test.ts`
 
 Expected: FAIL with missing routes.
 
-- [ ] **Step 3: Implement handlers**
+- [x] **Step 3: Implement handlers**
 
 ```ts
 export default defineEventHandler(async (event) => {
@@ -425,13 +427,13 @@ export default defineEventHandler(async (event) => {
 })
 ```
 
-- [ ] **Step 4: Run API tests and build**
+- [x] **Step 4: Run API tests and build**
 
 Run: `pnpm test -- tests/nuxt/public-graph-api.test.ts && pnpm build`
 
 Expected: PASS and successful build.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add server/api server/utils/http-cache.ts tests/nuxt/public-graph-api.test.ts
@@ -444,31 +446,31 @@ git commit -m "feat(api): expose published graph endpoints"
 - Create: `app/components/relationship/RelationshipGraph.client.vue`
 - Create: `tests/nuxt/relationship-graph.test.ts`
 
-- [ ] **Step 1: Write a failing component lifecycle test**
+- [x] **Step 1: Write a failing component lifecycle test**
 
 Mock `cytoscape`, mount the component, and assert initialization receives the adapted elements once, prop changes batch-replace elements, selection emits `select-character`/`select-relationship`, and unmount calls `destroy()`.
 
-- [ ] **Step 2: Verify failure**
+- [x] **Step 2: Verify failure**
 
 Run: `pnpm test -- tests/nuxt/relationship-graph.test.ts`
 
 Expected: FAIL because the component is missing.
 
-- [ ] **Step 3: Implement the focused renderer**
+- [x] **Step 3: Implement the focused renderer**
 
 The component accepts `graph`, `layoutMode`, `selectedKey` and emits selection events. Initialize Cytoscape only in `onMounted`; use `cy.batch()` for updates and call `cy.destroy()` in `onBeforeUnmount`.
 
-- [ ] **Step 4: Add stable-layout behavior**
+- [x] **Step 4: Add stable-layout behavior**
 
 Use `preset` when saved positions exist. Run the selected auto-layout only when positions are absent or the administrator explicitly requests relayout; never rerun on story-unit changes.
 
-- [ ] **Step 5: Run tests**
+- [x] **Step 5: Run tests**
 
 Run: `pnpm test -- tests/nuxt/relationship-graph.test.ts`
 
 Expected: PASS with one initialization and one destroy call.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/components/relationship/RelationshipGraph.client.vue tests/nuxt/relationship-graph.test.ts
@@ -487,17 +489,17 @@ git commit -m "feat(graph): render interactive Cytoscape canvas"
 - Create: `app/composables/useGraphViewState.ts`
 - Create: `tests/nuxt/public-graph-page.test.ts`
 
-- [ ] **Step 1: Write failing state tests**
+- [x] **Step 1: Write failing state tests**
 
 Assert the composable initializes progress mode safely, bounds unit to `1..totalUnits`, persists only progress selection to local storage, requires explicit confirmation before full mode, and syncs `unit`, `focus` and `layout` with route query.
 
-- [ ] **Step 2: Verify failure**
+- [x] **Step 2: Verify failure**
 
 Run: `pnpm test -- tests/nuxt/public-graph-page.test.ts`
 
 Expected: FAIL because page state and components are absent.
 
-- [ ] **Step 3: Implement view state**
+- [x] **Step 3: Implement view state**
 
 ```ts
 export interface PublicGraphState {
@@ -512,21 +514,21 @@ export interface PublicGraphState {
 
 Expose `confirmFullMode()` separately from the setter so UI cannot bypass confirmation accidentally.
 
-- [ ] **Step 4: Compose the page with Nuxt UI**
+- [x] **Step 4: Compose the page with Nuxt UI**
 
 Load `/api/works/:slug/graph`, parse through `workGraphSchema`, project it with `projectGraph`, and pass the result to `<RelationshipGraph>`. Render loading, 404 and retry states without replacing the entire page shell.
 
-- [ ] **Step 5: Add responsive toolbar and story control**
+- [x] **Step 5: Add responsive toolbar and story control**
 
 Use Nuxt UI form controls and modal confirmation. On narrow screens, wrap controls and keep the graph canvas at a bounded responsive height rather than viewport-fixed height.
 
-- [ ] **Step 6: Run page tests and build**
+- [x] **Step 6: Run page tests and build**
 
 Run: `pnpm test -- tests/nuxt/public-graph-page.test.ts && pnpm build`
 
 Expected: tests PASS and SSR build does not access `window` or Cytoscape.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/app.vue app/app.config.ts app/pages app/components/relationship/GraphToolbar.vue app/components/relationship/SpoilerControl.vue app/composables tests/nuxt/public-graph-page.test.ts
@@ -542,15 +544,15 @@ git commit -m "feat(public): add spoiler-safe graph explorer"
 - Create: `tests/performance/graph-projection.test.ts`
 - Create: `playwright.config.ts`
 
-- [ ] **Step 1: Write failing component and E2E assertions**
+- [x] **Step 1: Write failing component and E2E assertions**
 
 Verify keyboard users can select a person from a semantic list, relation evidence links have visible labels, mobile details use a drawer, full-mode requires confirmation, and changing units does not change saved positions.
 
-- [ ] **Step 2: Implement lazy details and list fallback**
+- [x] **Step 2: Implement lazy details and list fallback**
 
 Fetch character or relationship detail only after selection. Render real headings, buttons and lists; do not use `v-html` for summaries or evidence.
 
-- [ ] **Step 3: Add the 100-person/500-edge performance fixture**
+- [x] **Step 3: Add the 100-person/500-edge performance fixture**
 
 ```ts
 it('projects the reference graph within the budget', () => {
@@ -560,7 +562,7 @@ it('projects the reference graph within the budget', () => {
 })
 ```
 
-- [ ] **Step 4: Run complete verification**
+- [x] **Step 4: Run complete verification**
 
 Run:
 
@@ -572,7 +574,7 @@ pnpm build
 
 Expected: all suites pass, public graph E2E passes at desktop and mobile viewport, and build exits 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/components/relationship/GraphDetailsDrawer.vue app/components/relationship/GraphListFallback.vue tests/e2e tests/performance playwright.config.ts
@@ -582,3 +584,5 @@ git commit -m "feat(public): add accessible graph details"
 ## Phase completion gate
 
 Run `pnpm test && pnpm test:e2e && pnpm build`, inspect the public page with the 100/500 fixture, and verify `git status --short` is clean. Do not begin the admin plan until the published snapshot contract and Cytoscape adapter tests are stable.
+
+**Completion evidence:** The current repository passes 130 Vitest tests and 9 Playwright scenarios across desktop, tablet, and mobile. The production build succeeds, the public graph contract is now version 2 with both saved layouts, and Cytoscape remains isolated in a lazy-loaded chunk.

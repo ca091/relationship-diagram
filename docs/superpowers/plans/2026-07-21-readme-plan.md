@@ -1,5 +1,7 @@
 # Developer README Implementation Plan
 
+**Status:** Completed by commit `7aaefce`; README was refreshed again after the administration foundation landed.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the Nuxt starter README with a Chinese developer onboarding guide that accurately describes the implemented public relationship graph, local setup, architecture, APIs, validation and future roadmap.
@@ -21,7 +23,7 @@
 - Reference: `app/features/graph/`
 - Reference: `docs/superpowers/specs/2026-07-20-relationship-diagram-design.md`
 
-- [ ] **Step 1: Reconfirm the documented facts from authoritative files**
+- [x] **Step 1: Reconfirm the documented facts from authoritative files**
 
 Run:
 
@@ -34,7 +36,7 @@ rg --files server/api/works app/features/graph tests docs/superpowers/plans | so
 
 Expected: the available scripts, environment variables, four public API route files, graph contract files, test suites and three phase plans match the README design spec.
 
-- [ ] **Step 2: Replace the Nuxt starter content**
+- [x] **Step 2: Replace the Nuxt starter content**
 
 Write `README.md` with these sections in this order:
 
@@ -64,7 +66,7 @@ Write `README.md` with these sections in this order:
 
 The introduction must explicitly state that the public browsing foundation is implemented while the admin review workflow and AI content pipeline remain planned work.
 
-- [ ] **Step 3: Add the runtime graph pipeline diagram**
+- [x] **Step 3: Add the runtime graph pipeline diagram**
 
 Use this Mermaid structure, keeping labels concise and implementation-accurate:
 
@@ -81,7 +83,7 @@ flowchart LR
 
 Immediately below the diagram, explain that only `currentPublishedRevisionId` joined to a `published` revision can reach public endpoints, and that `projectGraph` is the only public construction boundary for `ProjectedGraph`.
 
-- [ ] **Step 4: Add the revision-consistent details diagram**
+- [x] **Step 4: Add the revision-consistent details diagram**
 
 Use this Mermaid sequence diagram:
 
@@ -103,7 +105,7 @@ sequenceDiagram
 
 State that the client also validates the response revision before rendering details, so cached graph A cannot display detail content from revision B.
 
-- [ ] **Step 5: Document a copyable local setup**
+- [x] **Step 5: Document a copyable local setup**
 
 Use `pnpm` only and include all required commands:
 
@@ -118,7 +120,7 @@ pnpm dev
 
 Explain that the application is available at `http://localhost:3000`, PostgreSQL binds to `127.0.0.1:5432`, and a fresh database has no published works because the admin authoring UI and seed command are not implemented yet.
 
-- [ ] **Step 6: Document commands, APIs and project structure without duplicating source**
+- [x] **Step 6: Document commands, APIs and project structure without duplicating source**
 
 The command table must include the exact `package.json` scripts: `dev`, `build`, `preview`, `generate`, `typecheck`, `test`, `test:watch`, `test:e2e`, `db:generate`, and `db:migrate`.
 
@@ -133,7 +135,7 @@ GET /api/works/:slug/relationships/:key
 
 Mention public caching (`max-age=60`, `stale-while-revalidate=300`), revision ETags, and strong `If-Match` for detail consistency. Link graph schemas, projection, Cytoscape adapter, database schema and public repository instead of reproducing their fields.
 
-- [ ] **Step 7: Keep roadmap and contributor boundaries explicit**
+- [x] **Step 7: Keep roadmap and contributor boundaries explicit**
 
 List these as planned, not implemented:
 
@@ -149,7 +151,7 @@ Do not add agent operation, worktree, commit, review or delegation instructions.
 **Files:**
 - Modify: `README.md`
 
-- [ ] **Step 1: Check commands and Docker configuration**
+- [x] **Step 1: Check commands and Docker configuration**
 
 Run:
 
@@ -160,7 +162,7 @@ docker compose config --quiet
 
 Expected: both commands exit 0.
 
-- [ ] **Step 2: Check every repository-relative Markdown link**
+- [x] **Step 2: Check every repository-relative Markdown link**
 
 Run:
 
@@ -170,7 +172,7 @@ node --input-type=module -e "const fs = await import('node:fs/promises'); const 
 
 Expected: exit 0 with no missing paths.
 
-- [ ] **Step 3: Check scope and formatting**
+- [x] **Step 3: Check scope and formatting**
 
 Run:
 
@@ -182,7 +184,7 @@ git diff -- README.md
 
 Expected: the first command has no matches; `git diff --check` exits 0; the final diff contains only the intended README replacement.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add README.md

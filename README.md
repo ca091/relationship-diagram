@@ -2,17 +2,20 @@
 
 面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过互动关系图和语义列表浏览人物、阵营与关系。
 
-当前处于**公开图谱基础阶段**：公开作品目录、已发布快照 API、防剧透投影、Cytoscape 渲染、详情读取和测试基础已经实现；管理端版本审核与 AI 内容生产管线仍是后续规划，尚未实现。
+当前已经完成**公开图谱与管理端工程基础**：公开浏览链路、双布局契约、单管理员认证、服务端授权、登录限流和 CI 质量门禁均已实现。下一阶段是不可变 revision、JSON 导入与原子发布服务；管理工作台和 AI 内容生产管线尚未实现。详细状态见 [开发进度](docs/DEVELOPMENT_STATUS.md)。
 
 ## 已实现能力
 
 - 只展示当前已发布版本的作品目录，支持按作品名搜索。
 - 按集数或章节过滤尚未揭示、尚未生效或已经结束的人物关系；查看完整关系前需要显式确认。
 - 支持人物搜索、阵营筛选、关系类型筛选、人物一跳聚焦，以及阵营/自由布局切换。
-- 使用 Cytoscape.js 渲染互动图谱，并提供键盘可操作的语义列表替代视图。
+- 使用 Cytoscape.js 按需渲染互动图谱，支持两种已保存布局、加载失败重试，并提供键盘可操作的语义列表替代视图。
 - 按需读取人物和关系详情，通过 revision ETag 防止图谱与详情跨版本混用。
 - 将进度保存到本地，并把进度、布局和聚焦人物同步到 URL 查询参数。
 - 提供响应式公开页面、加载/空数据/错误状态及基础无障碍交互。
+- 通过 Better Auth 提供禁用公开注册的单管理员会话，并提供幂等管理员初始化脚本。
+- 使用服务端 `requireAdmin()`、安全内部跳转和 PostgreSQL 原子固定窗口限流保护管理入口。
+- 在 GitHub Actions 中运行冻结依赖安装、迁移、lint、类型检查、单测、构建和桌面/平板/移动 E2E。
 
 ## 技术栈
 
@@ -23,6 +26,7 @@
 | 图谱 | Cytoscape.js |
 | 数据校验 | Zod |
 | 数据库 | PostgreSQL 17、Drizzle ORM、Drizzle Kit |
+| 认证 | Better Auth、PostgreSQL 会话、服务端角色校验 |
 | 测试 | Vitest、Nuxt Test Utils、Vue Test Utils、Playwright |
 
 ## 系统架构
@@ -44,9 +48,22 @@ flowchart LR
 
 核心实现见 [图谱 Schema](app/features/graph/graph.schema.ts)、[剧透投影](app/features/graph/projection.ts)、[Cytoscape 适配器](app/features/graph/cytoscape-elements.ts) 和 [公开 repository](server/features/works/public-work.repository.ts)。
 
+管理端当前只开放认证与安全边界：
+
+```mermaid
+flowchart LR
+    Login[Admin login] --> Auth[Better Auth]
+    Auth --> Session[(PostgreSQL session)]
+    Request[Admin API request] --> Guard[requireAdmin]
+    Guard --> Session
+    Login --> Limit[PostgreSQL rate limiter]
+```
+
+页面中间件只改善导航体验，后续所有管理 API 仍必须在服务端调用 `requireAdmin()`。
+
 ## 数据与版本流程
 
-作品数据按 revision 保存为快照。数据库模型预留 `draft`、`review`、`published`、`archived` 状态，但当前公开基础只负责读取发布快照，不提供创建、审核或发布管理界面。表结构以 [数据库 Schema](server/database/schema.ts) 为准。
+作品数据按 revision 保存为快照。数据库模型预留 `draft`、`review`、`published`、`archived` 状态；当前管理端基础只提供登录与授权，尚不提供创建、审核或发布接口。表结构以 [数据库 Schema](server/database/schema.ts) 为准。
 
 人物、阵营和关系在每个 revision 内使用稳定 key；公开 repository 跟随作品的发布指针，按确定顺序组装 `WorkGraphDTO`。图谱响应携带 revision ETag，详情读取使用相同 revision 作为强前置条件：
 
@@ -85,7 +102,7 @@ pnpm install
 cp .env.example .env
 ```
 
-`.env.example` 默认把开发库和测试库都配置到本机回环地址。生产环境应替换为数据库提供商给出的 PostgreSQL 连接串。
+`.env.example` 默认把开发库和测试库都配置到本机回环地址，并列出 Better Auth、管理员初始化和可信代理开关。生产环境应使用独立高熵 secret；只有当代理会覆盖并清洗 `X-Forwarded-For` 时才可启用 `AUTH_TRUST_X_FORWARDED_FOR=true`。
 
 ### 启动 PostgreSQL
 
@@ -110,7 +127,16 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_te
 pnpm dev
 ```
 
-应用默认访问地址是 `http://localhost:3000`。全新数据库不会显示任何作品：管理端录入/发布界面和 seed 命令尚未实现，当前需要由数据库中已有的已发布快照提供公开内容。
+应用默认访问地址是 `http://localhost:3000`。全新数据库不会显示任何作品：管理端录入/发布界面和 seed 命令尚未实现，当前需要由数据库中已有的已发布快照提供公开内容。管理员登录页位于 `/admin/login`，但登录后的 `/admin/works` 工作台要到后续阶段才实现。
+
+创建唯一管理员：
+
+```bash
+ADMIN_BOOTSTRAP_PASSWORD='replace-with-a-strong-password' \
+  pnpm admin:create -- --email admin@example.com --name 'Administrator'
+```
+
+公开注册始终关闭；重复使用同一邮箱执行脚本会返回已有管理员，不会创建第二个管理员。
 
 ## 常用命令
 
@@ -120,12 +146,14 @@ pnpm dev
 | `pnpm build` | 构建生产版本 |
 | `pnpm preview` | 本地预览生产构建 |
 | `pnpm generate` | 生成静态输出 |
+| `pnpm lint` | 运行 ESLint |
 | `pnpm typecheck` | 运行 Nuxt TypeScript 类型检查 |
 | `pnpm test` | 单次运行 Vitest 测试（不含 E2E） |
 | `pnpm test:watch` | 以 watch 模式运行 Vitest |
-| `pnpm test:e2e` | 运行 Playwright Chromium 桌面端与移动端 E2E 测试 |
+| `pnpm test:e2e` | 运行 Playwright Chromium 桌面、平板与移动端 E2E 测试 |
 | `pnpm db:generate` | 根据 Drizzle Schema 生成迁移文件 |
 | `pnpm db:migrate` | 对 `DATABASE_URL` 指向的数据库执行迁移 |
+| `pnpm admin:create -- --email …` | 使用环境变量中的密码创建唯一管理员 |
 
 首次运行 E2E 前可用 `pnpm exec playwright install chromium` 安装浏览器。数据库相关测试要求 PostgreSQL 容器已启动且测试库已迁移。
 
@@ -139,6 +167,14 @@ pnpm dev
 | `GET /api/works/:slug/relationships/:key` | 当前发布 revision 的关系详情 DTO；页面携带强 `If-Match` |
 
 成功的公开响应使用 `Cache-Control: public, max-age=60, stale-while-revalidate=300`。图谱和实体详情的 ETag 格式为强校验器 `"revision-<revisionId>"`；详情请求中的强 `If-Match` 与当前发布 revision 不一致时返回 `412 Precondition Failed`。实现见 [公开 API 路由](server/api/works/) 和 [HTTP 缓存工具](server/utils/http-cache.ts)。
+
+## 管理端认证与安全
+
+- Better Auth 挂载在 `/api/auth/**`，邮箱密码登录开启、公开注册关闭。
+- [`scripts/create-admin.ts`](scripts/create-admin.ts) 使用 Better Auth 的密码哈希路径，并由数据库部分唯一索引保证最多一个管理员。
+- [`requireAdmin()`](server/utils/require-admin.ts) 是管理 API 的服务端授权边界；匿名请求返回 `401`，非管理员返回 `403`。
+- 登录端点使用 PostgreSQL 原子限流桶；原始 IP 不入库，桶键使用 HMAC 摘要，超限返回 `429` 和 `Retry-After`。
+- 当前没有内容变更类管理 API；后续 handler 必须复用上述服务端边界。
 
 ## 图谱数据契约
 
@@ -157,10 +193,10 @@ pnpm dev
 测试按职责分布：
 
 - `tests/unit/`：图谱投影、Cytoscape 适配、数据库连接与测试库保护。
-- `tests/integration/`：真实 PostgreSQL 上的发布指针、状态门控、快照排序与 DTO 映射。
-- `tests/nuxt/`：公开 API、页面状态、详情 revision 一致性、组件交互和无障碍行为。
+- `tests/integration/`：真实 PostgreSQL 上的发布快照、管理员认证和并发限流。
+- `tests/nuxt/`：公开 API、页面状态、认证授权、组件交互和无障碍行为。
 - `tests/performance/`：100 人物、500 关系参考图的投影性能。
-- `tests/e2e/`：桌面端和移动端的公开目录、图谱、剧透与详情流程。
+- `tests/e2e/`：桌面、平板和移动端的公开图谱与管理员登录流程。
 
 日常验证可运行：
 
@@ -178,13 +214,17 @@ E2E runner 会迁移测试库、写入隔离 fixture、启动本地 Nuxt 服务�
 app/
   components/relationship/   关系图、工具栏、防剧透控件、详情与列表视图
   composables/                URL 与本地进度状态
+  features/admin/             管理端安全跳转规则
   features/graph/             Schema、投影、Cytoscape 适配和样式
-  pages/                      公开作品目录和作品图谱页面
+  pages/                      公开作品页面与管理员登录页
 server/
+  api/auth/                   Better Auth Nitro handler
   api/works/                  公开作品、图谱和实体详情 API
+  auth/                       服务端 Better Auth 配置
   database/                   Drizzle 客户端与数据库 Schema
   features/works/             发布快照 repository 与公开 DTO
-  utils/                      HTTP 缓存和路由参数工具
+  middleware/                 登录限流
+  utils/                      HTTP 缓存、管理员守卫和数据库限流
 drizzle/                      PostgreSQL 迁移文件
 tests/                        单元、集成、Nuxt、性能与 E2E 测试
 docs/superpowers/             设计规格与分阶段实施计划
@@ -192,14 +232,14 @@ docs/superpowers/             设计规格与分阶段实施计划
 
 ## 当前限制
 
-- 没有管理端登录、作品录入、revision 审核、Diff、发布或布局编辑界面。
+- 已有管理员登录，但没有作品录入、revision 审核、Diff、发布或布局编辑工作台。
 - 没有 AI 搜索、结构化抽取、来源证据、草稿生成或任务恢复管线。
 - 没有 seed 命令或内置演示作品，全新数据库的公开目录为空。
-- 当前只实现面向公开浏览的基础数据库表与 API；设计规格中的完整管理和内容生产模型尚未落地。
+- 尚未实现管理内容 mutation API；`/admin/works` 是下一阶段工作台的目标入口。
 
 ## 后续规划
 
-- 管理端内容运营按三阶段实施：[工程与认证基础](docs/superpowers/plans/2026-07-21-admin-foundation-plan.md) → [版本与 JSON 导入服务](docs/superpowers/plans/2026-07-21-revision-import-plan.md) → [管理工作台与 V1/V2 发布](docs/superpowers/plans/2026-07-21-admin-workspace-plan.md)。**未实现。**
+- 管理端内容运营按三阶段实施：[工程与认证基础](docs/superpowers/plans/2026-07-21-admin-foundation-plan.md)（**已完成**）→ [版本与 JSON 导入服务](docs/superpowers/plans/2026-07-21-revision-import-plan.md)（**下一阶段**）→ [管理工作台与 V1/V2 发布](docs/superpowers/plans/2026-07-21-admin-workspace-plan.md)（**待实施**）。
 - [AI 内容生产管线计划](docs/superpowers/plans/2026-07-20-ai-content-pipeline-plan.md)：作品识别、来源收集、结构化抽取、证据关联、实体归并、可恢复阶段任务和 `GraphPatch` 更新。**未实现。**
 
 ## 设计与实施文档
