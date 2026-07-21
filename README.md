@@ -1,75 +1,210 @@
-# Nuxt Minimal Starter
+# Relationship Diagram
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过互动关系图和语义列表浏览人物、阵营与关系。
 
-## Setup
+当前处于**公开图谱基础阶段**：公开作品目录、已发布快照 API、防剧透投影、Cytoscape 渲染、详情读取和测试基础已经实现；管理端版本审核与 AI 内容生产管线仍是后续规划，尚未实现。
 
-Make sure to install dependencies:
+## 已实现能力
+
+- 只展示当前已发布版本的作品目录，支持按作品名搜索。
+- 按集数或章节过滤尚未揭示、尚未生效或已经结束的人物关系；查看完整关系前需要显式确认。
+- 支持人物搜索、阵营筛选、关系类型筛选、人物一跳聚焦，以及阵营/自由布局切换。
+- 使用 Cytoscape.js 渲染互动图谱，并提供键盘可操作的语义列表替代视图。
+- 按需读取人物和关系详情，通过 revision ETag 防止图谱与详情跨版本混用。
+- 将进度保存到本地，并把进度、布局和聚焦人物同步到 URL 查询参数。
+- 提供响应式公开页面、加载/空数据/错误状态及基础无障碍交互。
+
+## 技术栈
+
+| 领域 | 技术 |
+| --- | --- |
+| Web | Nuxt 4、Vue 3、TypeScript |
+| UI | Nuxt UI 4、Tailwind CSS 4 |
+| 图谱 | Cytoscape.js |
+| 数据校验 | Zod |
+| 数据库 | PostgreSQL 17、Drizzle ORM、Drizzle Kit |
+| 测试 | Vitest、Nuxt Test Utils、Vue Test Utils、Playwright |
+
+## 系统架构
+
+公开运行时的数据流如下：
+
+```mermaid
+flowchart LR
+    PG[(PostgreSQL)] --> Repo[Published repository]
+    Repo --> API[Nuxt public API]
+    API --> Parse[Zod WorkGraphDTO validation]
+    Parse --> Project[Spoiler-safe projection]
+    Project --> Adapt[Cytoscape adapter]
+    Adapt --> Canvas[Cytoscape canvas]
+    Project --> List[Semantic list fallback]
+```
+
+只有 `works.currentPublishedRevisionId` 指向、且状态为 `published` 的同作品 revision 才能通过公开 repository。服务端组装 DTO 时执行 Zod 校验，页面收到数据后再次校验。`projectGraph()` 是构造带品牌类型 `ProjectedGraph` 的唯一公开边界；Cytoscape 适配器和语义列表都只接收投影后的图谱，避免绕过剧透过滤。
+
+核心实现见 [图谱 Schema](app/features/graph/graph.schema.ts)、[剧透投影](app/features/graph/projection.ts)、[Cytoscape 适配器](app/features/graph/cytoscape-elements.ts) 和 [公开 repository](server/features/works/public-work.repository.ts)。
+
+## 数据与版本流程
+
+作品数据按 revision 保存为快照。数据库模型预留 `draft`、`review`、`published`、`archived` 状态，但当前公开基础只负责读取发布快照，不提供创建、审核或发布管理界面。表结构以 [数据库 Schema](server/database/schema.ts) 为准。
+
+人物、阵营和关系在每个 revision 内使用稳定 key；公开 repository 跟随作品的发布指针，按确定顺序组装 `WorkGraphDTO`。图谱响应携带 revision ETag，详情读取使用相同 revision 作为强前置条件：
+
+```mermaid
+sequenceDiagram
+    participant Page as Work page
+    participant Detail as Detail API
+    participant Repo as Published repository
+    Page->>Detail: GET entity + strong If-Match revision ETag
+    Detail->>Repo: Read current published revision
+    alt Revision matches
+        Repo-->>Detail: Published WorkGraphDTO snapshot
+        Detail->>Detail: Select entity and map public detail DTO
+        Detail-->>Page: 200 + matching revision
+    else Revision changed
+        Detail-->>Page: 412 Precondition Failed
+        Page->>Page: Clear selection and cache-bust refresh graph
+    end
+```
+
+客户端还会校验详情响应中的 revision；即使缓存或中间层返回异常内容，revision A 的图谱也不会渲染 revision B 的详情。收到 `412` 或检测到 revision 不一致时，页面会清除当前选择，并用 cache-buster 重新读取图谱。
+
+## 本地开发
+
+### 环境要求
+
+- 满足 Nuxt 4 要求的 Node.js 运行时
+- pnpm
+- Docker 与 Docker Compose
+- 运行 E2E 测试时需要 Playwright Chromium
+
+### 安装与环境变量
 
 ```bash
-# npm
-npm install
-
-# pnpm
 pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
+cp .env.example .env
 ```
 
-## Development Server
+`.env.example` 默认把开发库和测试库都配置到本机回环地址。生产环境应替换为数据库提供商给出的 PostgreSQL 连接串。
 
-Start the development server on `http://localhost:3000`:
+### 启动 PostgreSQL
 
 ```bash
-# npm
-npm run dev
+docker compose up -d
+```
 
-# pnpm
+容器将 PostgreSQL 绑定到 `127.0.0.1:5432`，首次初始化时创建 `relationship_diagram` 和隔离的 `relationship_diagram_test` 数据库。
+
+### 迁移开发库和测试库
+
+```bash
+pnpm db:migrate
+DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm db:migrate
+```
+
+测试代码会拒绝非回环地址或名称不是 `relationship_diagram_test` 的测试数据库，避免误清理其他数据。
+
+### 启动 Nuxt
+
+```bash
 pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
 
-## Production
+应用默认访问地址是 `http://localhost:3000`。全新数据库不会显示任何作品：管理端录入/发布界面和 seed 命令尚未实现，当前需要由数据库中已有的已发布快照提供公开内容。
 
-Build the application for production:
+## 常用命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `pnpm dev` | 启动 Nuxt 开发服务器 |
+| `pnpm build` | 构建生产版本 |
+| `pnpm preview` | 本地预览生产构建 |
+| `pnpm generate` | 生成静态输出 |
+| `pnpm typecheck` | 运行 Nuxt TypeScript 类型检查 |
+| `pnpm test` | 单次运行 Vitest 测试（不含 E2E） |
+| `pnpm test:watch` | 以 watch 模式运行 Vitest |
+| `pnpm test:e2e` | 运行 Playwright Chromium 桌面端与移动端 E2E 测试 |
+| `pnpm db:generate` | 根据 Drizzle Schema 生成迁移文件 |
+| `pnpm db:migrate` | 对 `DATABASE_URL` 指向的数据库执行迁移 |
+
+首次运行 E2E 前可用 `pnpm exec playwright install chromium` 安装浏览器。数据库相关测试要求 PostgreSQL 容器已启动且测试库已迁移。
+
+## 公开 API
+
+| 方法与路径 | 返回内容与一致性 |
+| --- | --- |
+| `GET /api/works` | 当前已发布作品摘要列表 |
+| `GET /api/works/:slug/graph` | 当前发布 revision 的 `WorkGraphDTO`；支持 revision ETag 和 `If-None-Match` |
+| `GET /api/works/:slug/characters/:key` | 当前发布 revision 的人物详情 DTO；页面携带强 `If-Match` |
+| `GET /api/works/:slug/relationships/:key` | 当前发布 revision 的关系详情 DTO；页面携带强 `If-Match` |
+
+成功的公开响应使用 `Cache-Control: public, max-age=60, stale-while-revalidate=300`。图谱和实体详情的 ETag 格式为强校验器 `"revision-<revisionId>"`；详情请求中的强 `If-Match` 与当前发布 revision 不一致时返回 `412 Precondition Failed`。实现见 [公开 API 路由](server/api/works/) 和 [HTTP 缓存工具](server/utils/http-cache.ts)。
+
+## 图谱数据契约
+
+权威契约保留在源码中，README 不复制字段定义：
+
+- [图谱 Schema 与 `WorkGraphDTO` / `ProjectedGraph`](app/features/graph/graph.schema.ts)：负责结构、引用、稳定 key 和时间范围校验。
+- [`projectGraph()` 投影](app/features/graph/projection.ts)：统一处理进度防剧透、筛选和人物聚焦，并构造 `ProjectedGraph`。
+- [Cytoscape elements 适配器](app/features/graph/cytoscape-elements.ts)：把投影结果映射为节点、复合阵营节点和关系边。
+- [公开详情 Schema](app/features/graph/public-detail.schema.ts)：校验按需加载的人物和关系详情。
+- [数据库 Schema](server/database/schema.ts) 与 [公开 repository](server/features/works/public-work.repository.ts)：定义持久化快照，以及发布版本到公开 DTO 的映射。
+
+数据边界的关键原则是：数据库保存领域语义，`projectGraph()` 负责可见性，Cytoscape 专用 ID、classes 和展示数据只在适配层生成。
+
+## 测试
+
+测试按职责分布：
+
+- `tests/unit/`：图谱投影、Cytoscape 适配、数据库连接与测试库保护。
+- `tests/integration/`：真实 PostgreSQL 上的发布指针、状态门控、快照排序与 DTO 映射。
+- `tests/nuxt/`：公开 API、页面状态、详情 revision 一致性、组件交互和无障碍行为。
+- `tests/performance/`：100 人物、500 关系参考图的投影性能。
+- `tests/e2e/`：桌面端和移动端的公开目录、图谱、剧透与详情流程。
+
+日常验证可运行：
 
 ```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+pnpm typecheck
+pnpm test
+pnpm test:e2e
 ```
 
-Locally preview production build:
+E2E runner 会迁移测试库、写入隔离 fixture、启动本地 Nuxt 服务，并在结束后清理 fixture。
 
-```bash
-# npm
-npm run preview
+## 目录结构
 
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
+```text
+app/
+  components/relationship/   关系图、工具栏、防剧透控件、详情与列表视图
+  composables/                URL 与本地进度状态
+  features/graph/             Schema、投影、Cytoscape 适配和样式
+  pages/                      公开作品目录和作品图谱页面
+server/
+  api/works/                  公开作品、图谱和实体详情 API
+  database/                   Drizzle 客户端与数据库 Schema
+  features/works/             发布快照 repository 与公开 DTO
+  utils/                      HTTP 缓存和路由参数工具
+drizzle/                      PostgreSQL 迁移文件
+tests/                        单元、集成、Nuxt、性能与 E2E 测试
+docs/superpowers/             设计规格与分阶段实施计划
 ```
 
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+## 当前限制
+
+- 没有管理端登录、作品录入、revision 审核、Diff、发布或布局编辑界面。
+- 没有 AI 搜索、结构化抽取、来源证据、草稿生成或任务恢复管线。
+- 没有 seed 命令或内置演示作品，全新数据库的公开目录为空。
+- 当前只实现面向公开浏览的基础数据库表与 API；设计规格中的完整管理和内容生产模型尚未落地。
+
+## 后续规划
+
+- [管理端版本审核计划](docs/superpowers/plans/2026-07-20-admin-versioning-plan.md)：管理员鉴权、草稿快照、人工编辑、版本 Diff、发布校验、原子发布和布局管理。**未实现。**
+- [AI 内容生产管线计划](docs/superpowers/plans/2026-07-20-ai-content-pipeline-plan.md)：作品识别、来源收集、结构化抽取、证据关联、实体归并、可恢复阶段任务和 `GraphPatch` 更新。**未实现。**
+
+## 设计与实施文档
+
+- [整体设计规格](docs/superpowers/specs/2026-07-20-relationship-diagram-design.md)
+- [公开图谱基础实施计划](docs/superpowers/plans/2026-07-20-foundation-public-graph-plan.md)
+- [管理端版本审核计划](docs/superpowers/plans/2026-07-20-admin-versioning-plan.md)
+- [AI 内容生产管线计划](docs/superpowers/plans/2026-07-20-ai-content-pipeline-plan.md)
