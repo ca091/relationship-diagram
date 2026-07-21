@@ -4,6 +4,18 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
 
+  icon: {
+    clientBundle: {
+      scan: true,
+      sizeLimitKb: 256
+    },
+    serverBundle: {
+      collections: ['lucide']
+    }
+  },
+
+  ogImage: { enabled: false },
+
   modules: [
     '@nuxt/eslint',
     '@nuxt/image',

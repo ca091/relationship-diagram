@@ -1,5 +1,10 @@
-import type { GraphViewState, Layouts, ProjectedGraph, WorkGraphDTO } from './graph.schema'
-import { workGraphSchema } from './graph.schema'
+import type {
+  GraphViewState,
+  Layouts,
+  ProjectedGraph,
+  WorkGraphDTO,
+  workGraphSchema
+} from './graph.schema'
 
 type Equal<Left, Right> = (
   <Value>() => Value extends Left ? 1 : 2

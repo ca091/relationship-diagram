@@ -8,6 +8,7 @@
     "db:migrate": "drizzle-kit migrate",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
+    "lint": "eslint .",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "test": "vitest run",
@@ -50,6 +51,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.118",
     "@nuxt/test-utils": "^4.0.3",
     "@playwright/test": "^1.61.1",
     "@vue/test-utils": "^2.4.11",

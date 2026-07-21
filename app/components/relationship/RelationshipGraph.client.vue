@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import cytoscape from 'cytoscape'
+import type cytoscape from 'cytoscape'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../features/graph/cytoscape-elements'
 import { cytoscapeStyles } from '../../features/graph/cytoscape-styles'
 import type { ProjectedGraph } from '../../features/graph/graph.schema'
+import { loadCytoscape } from '../../features/graph/load-cytoscape'
 
 const props = defineProps<{
   graph: ProjectedGraph
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 
 const graphContainer = ref<HTMLElement>()
 let graphCore: cytoscape.Core | undefined
+let disposed = false
 let syncingSelection = false
 let lastInteraction: string | undefined
 
@@ -225,9 +227,12 @@ const relayout = () => {
 
 defineExpose({ relayout })
 
-onMounted(() => {
+onMounted(async () => {
   const container = graphContainer.value
   if (!container || graphCore) return
+
+  const { default: cytoscape } = await loadCytoscape()
+  if (disposed || graphCore) return
 
   graphCore = cytoscape({
     container,
@@ -259,6 +264,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  disposed = true
   const core = graphCore
   if (!core) return
 

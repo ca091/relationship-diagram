@@ -1,5 +1,5 @@
 import type cytoscape from 'cytoscape'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,9 +8,13 @@ import { cytoscapeStyles } from '../../app/features/graph/cytoscape-styles'
 import { projectGraph } from '../../app/features/graph/projection'
 import { fictionalWork } from '../fixtures/fictional-work'
 
-const cytoscapeFactory = vi.hoisted(() => vi.fn())
+const { cytoscapeFactory, loadCytoscape } = vi.hoisted(() => ({
+  cytoscapeFactory: vi.fn(),
+  loadCytoscape: vi.fn()
+}))
 
 vi.mock('cytoscape', () => ({ default: cytoscapeFactory }))
+vi.mock('../../app/features/graph/load-cytoscape', () => ({ loadCytoscape }))
 
 type InteractionHandler = (event: { target: FakeElement }) => void
 type Point = { x: number, y: number }
@@ -192,6 +196,8 @@ let latestCore: FakeCore
 
 beforeEach(() => {
   cytoscapeFactory.mockReset()
+  loadCytoscape.mockReset()
+  loadCytoscape.mockResolvedValue({ default: cytoscapeFactory })
   cytoscapeFactory.mockImplementation((options: cytoscape.CytoscapeOptions) => {
     const definitions = Array.isArray(options.elements) ? options.elements : []
     latestCore = new FakeCore(definitions)
@@ -200,6 +206,24 @@ beforeEach(() => {
 })
 
 describe('RelationshipGraph', () => {
+  it('does not initialize Cytoscape when its import resolves after unmount', async () => {
+    let resolveImport!: (module: { default: typeof cytoscapeFactory }) => void
+    loadCytoscape.mockReturnValueOnce(new Promise((resolve) => {
+      resolveImport = resolve
+    }))
+
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: fullGraph(), layoutMode: 'faction' }
+    })
+    await nextTick()
+    wrapper.unmount()
+
+    resolveImport({ default: cytoscapeFactory })
+    await flushPromises()
+
+    expect(cytoscapeFactory).not.toHaveBeenCalled()
+  })
+
   it('initializes Cytoscape once with adapted elements, styles and complete saved positions', async () => {
     const graph = fullGraph()
     const wrapper = mount(RelationshipGraph, {
@@ -351,6 +375,9 @@ describe('RelationshipGraph', () => {
     expect(latestCore.layout).toHaveBeenCalledTimes(1)
     expect(latestCore.layout).toHaveBeenCalledWith({ name: 'preset', fit: true, padding: 32 })
     expect(latestCore.layoutRun).toHaveBeenCalledTimes(1)
+    expect(latestCore.position('character:aria')).toEqual({ x: 120, y: 130 })
+    expect(latestCore.position('character:borin')).toEqual({ x: 220, y: 130 })
+    expect(latestCore.position('character:cato')).toEqual({ x: 320, y: 130 })
     wrapper.unmount()
   })
 
