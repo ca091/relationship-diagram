@@ -29,3 +29,17 @@ History follows Conventional Commits, for example `feat(auth): add single-admini
 ## Security & Configuration
 
 Copy `.env.example`; never commit real secrets. Public sign-up is disabled. Enable `AUTH_TRUST_X_FORWARDED_FOR` only behind a proxy that overwrites and sanitizes that header. Require server-side `requireAdmin()` checks for management APIs; client middleware is navigation assistance only.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and PRDs are tracked in GitHub Issues for `ca091/relationship-diagram`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This is a single-context repository using root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
