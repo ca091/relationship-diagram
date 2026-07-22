@@ -109,14 +109,17 @@ describe('public work repository', () => {
     await database.db.update(works).set({ currentSnapshotId: ids.alphaASnapshot }).where(eq(works.id, ids.alphaA))
 
     const catalogue = await repository.listPublishedWorks()
+    const ownedIds = new Set([ids.work, ids.other, ids.alphaA, ids.alphaB])
+    const ownedCatalogue = catalogue.filter(work => ownedIds.has(work.id))
 
-    expect(catalogue.map(work => work.slug)).toEqual([
+    expect(ownedCatalogue.map(work => work.slug)).toEqual([
       'alpha-a-repository-test',
       'alpha-b-repository-test',
       'other-repository-test',
       'the-signal-repository-test'
     ])
-    expect(catalogue[0]?.revision).toEqual({ id: ids.alphaASnapshot, version: 3 })
+    expect(ownedCatalogue[0]?.revision).toEqual({ id: ids.alphaASnapshot, version: 3 })
+    expect(catalogue.some(work => work.id === ids.empty)).toBe(false)
   })
 
   it('maps the current private snapshot to a public graph DTO', async () => {

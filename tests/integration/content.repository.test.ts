@@ -42,7 +42,7 @@ describe('content repository', () => {
 
     expect(created.snapshot.version).toBe(1)
     expect(created.work.slug).toBe(slug)
-    expect((await repository.listWorks())[0]).toMatchObject({
+    expect((await repository.listWorks()).find(work => work.slug === slug)).toMatchObject({
       id: created.work.id,
       slug,
       currentSnapshotId: created.snapshot.id,
