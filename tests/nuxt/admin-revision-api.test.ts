@@ -7,9 +7,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 const serviceMocks = vi.hoisted(() => ({
   commitImport: vi.fn(),
+  createNextManagedRevisionWithApplicationDatabase: vi.fn(),
   createManagedWorkWithApplicationDatabase: vi.fn(),
   getManagedRevisionWithApplicationDatabase: vi.fn(),
   listManagedWorksWithApplicationDatabase: vi.fn(),
+  listManagedRevisionsWithApplicationDatabase: vi.fn(),
+  getManagedRevisionDiffWithApplicationDatabase: vi.fn(),
   previewImportWithApplicationDatabase: vi.fn(),
   publishManagedRevisionWithApplicationDatabase: vi.fn(),
   returnManagedRevisionToDraftWithApplicationDatabase: vi.fn(),
@@ -25,8 +28,11 @@ const boundaryMocks = vi.hoisted(() => ({
 vi.mock('../../server/features/revisions/revision.service', async () => ({
   ...await vi.importActual('../../server/features/revisions/revision.service'),
   createManagedWorkWithApplicationDatabase: serviceMocks.createManagedWorkWithApplicationDatabase,
+  createNextManagedRevisionWithApplicationDatabase: serviceMocks.createNextManagedRevisionWithApplicationDatabase,
   getManagedRevisionWithApplicationDatabase: serviceMocks.getManagedRevisionWithApplicationDatabase,
+  getManagedRevisionDiffWithApplicationDatabase: serviceMocks.getManagedRevisionDiffWithApplicationDatabase,
   listManagedWorksWithApplicationDatabase: serviceMocks.listManagedWorksWithApplicationDatabase,
+  listManagedRevisionsWithApplicationDatabase: serviceMocks.listManagedRevisionsWithApplicationDatabase,
   publishManagedRevisionWithApplicationDatabase: serviceMocks.publishManagedRevisionWithApplicationDatabase,
   returnManagedRevisionToDraftWithApplicationDatabase: serviceMocks.returnManagedRevisionToDraftWithApplicationDatabase,
   submitManagedRevisionForReviewWithApplicationDatabase: serviceMocks.submitManagedRevisionForReviewWithApplicationDatabase,
@@ -65,6 +71,12 @@ import commitImportHandler from '../../server/api/admin/works/[id]/revisions/[re
 import validateRevisionHandler from '../../server/api/admin/works/[id]/revisions/[revisionId]/validate.post'
 // eslint-disable-next-line import/first
 import publishRevisionHandler from '../../server/api/admin/works/[id]/revisions/[revisionId]/publish.post'
+// eslint-disable-next-line import/first
+import listRevisionsHandler from '../../server/api/admin/works/[id]/revisions/index.get'
+// eslint-disable-next-line import/first
+import createRevisionHandler from '../../server/api/admin/works/[id]/revisions/index.post'
+// eslint-disable-next-line import/first
+import getRevisionDiffHandler from '../../server/api/admin/works/[id]/revisions/[revisionId]/diff.get'
 
 const workId = '20000000-0000-4000-8000-000000000001'
 const revisionId = '20000000-0000-4000-8000-000000000011'
@@ -79,6 +91,9 @@ beforeAll(async () => {
   router.get('/api/admin/works', listWorksHandler)
   router.post('/api/admin/works', createWorkHandler)
   router.get('/api/admin/works/:id/revisions/:revisionId', getRevisionHandler)
+  router.get('/api/admin/works/:id/revisions', listRevisionsHandler)
+  router.post('/api/admin/works/:id/revisions', createRevisionHandler)
+  router.get('/api/admin/works/:id/revisions/:revisionId/diff', getRevisionDiffHandler)
   router.patch('/api/admin/works/:id/revisions/:revisionId', updateRevisionHandler)
   router.post('/api/admin/works/:id/revisions/:revisionId/import/preview', previewImportHandler)
   router.post('/api/admin/works/:id/revisions/:revisionId/import/commit', commitImportHandler)
@@ -113,6 +128,19 @@ beforeEach(() => {
   serviceMocks.getManagedRevisionWithApplicationDatabase.mockResolvedValue({
     workId,
     revision: { id: revisionId, version: 1, status: 'draft', contentVersion: 1 }
+  })
+  serviceMocks.listManagedRevisionsWithApplicationDatabase.mockResolvedValue([])
+  serviceMocks.createNextManagedRevisionWithApplicationDatabase.mockResolvedValue({
+    workId,
+    revisionId: '20000000-0000-4000-8000-000000000012',
+    version: 2,
+    contentVersion: 1,
+    baseRevisionId: revisionId
+  })
+  serviceMocks.getManagedRevisionDiffWithApplicationDatabase.mockResolvedValue({
+    baseRevisionId: revisionId,
+    revisionId: '20000000-0000-4000-8000-000000000012',
+    diff: { work: { changed: false } }
   })
   serviceMocks.previewImportWithApplicationDatabase.mockResolvedValue({
     revisionId,
@@ -208,6 +236,25 @@ describe('administrator revision API', () => {
       rawJson,
       contentVersion: 1,
       previewHash: 'a'.repeat(64)
+    })
+  })
+
+  it('lists version history, clones the current release and returns server-owned diff', async () => {
+    const nextRevisionId = '20000000-0000-4000-8000-000000000012'
+    const history = await request(`/api/admin/works/${workId}/revisions`)
+    const clone = await request(`/api/admin/works/${workId}/revisions`, 'POST')
+    const diff = await request(
+      `/api/admin/works/${workId}/revisions/${nextRevisionId}/diff`
+    )
+
+    expect(history.status).toBe(200)
+    expect(clone.status).toBe(201)
+    expect(diff.status).toBe(200)
+    expect(serviceMocks.listManagedRevisionsWithApplicationDatabase).toHaveBeenCalledWith({ workId })
+    expect(serviceMocks.createNextManagedRevisionWithApplicationDatabase).toHaveBeenCalledWith({ workId })
+    expect(serviceMocks.getManagedRevisionDiffWithApplicationDatabase).toHaveBeenCalledWith({
+      workId,
+      revisionId: nextRevisionId
     })
   })
 

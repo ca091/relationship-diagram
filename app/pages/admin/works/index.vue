@@ -8,9 +8,34 @@ const { data, error, status, refresh } = await useFetch<{ works: ManagedWorkSumm
   { key: 'admin-work-catalogue' }
 )
 const works = computed(() => data.value?.works ?? [])
+const creatingRevisionFor = ref<string | null>(null)
+const createRevisionError = ref('')
+const hydrated = ref(false)
+
+onMounted(() => {
+  hydrated.value = true
+})
 
 function unitName(unitType: 'episode' | 'chapter') {
   return unitType === 'episode' ? '集' : '章'
+}
+
+async function createNextRevision(workId: string) {
+  if (creatingRevisionFor.value) return
+  creatingRevisionFor.value = workId
+  createRevisionError.value = ''
+  try {
+    const created = await $fetch<{ workId: string, revisionId: string }>(
+      `/api/admin/works/${encodeURIComponent(workId)}/revisions`,
+      { method: 'POST' }
+    )
+    await navigateTo(`/admin/works/${created.workId}/revisions/${created.revisionId}`)
+  } catch {
+    createRevisionError.value = '新版本草稿创建失败，请刷新后重试。'
+    await refresh()
+  } finally {
+    creatingRevisionFor.value = null
+  }
 }
 </script>
 
@@ -46,6 +71,10 @@ function unitName(unitType: 'episode' | 'chapter') {
         <NuxtLink data-create-work to="/admin/works/new">创建第一部作品 →</NuxtLink>
       </div>
 
+      <p v-if="createRevisionError" class="catalogue-error" role="alert">
+        {{ createRevisionError }}
+      </p>
+
       <ol v-else class="work-list">
         <li v-for="work in works" :key="work.id">
           <div class="work-title">
@@ -59,7 +88,14 @@ function unitName(unitType: 'episode' | 'chapter') {
             <div :class="{ empty: !work.currentPublished }">
               <i />
               <small>当前发布</small>
-              <strong>{{ work.currentPublished ? `当前发布 v${work.currentPublished.version}` : '尚未发布' }}</strong>
+              <NuxtLink
+                v-if="work.currentPublished"
+                data-open-current
+                :to="`/admin/works/${work.id}/revisions/${work.currentPublished.id}`"
+              >
+                当前发布 v{{ work.currentPublished.version }}
+              </NuxtLink>
+              <strong v-else>尚未发布</strong>
             </div>
             <div :class="{ empty: !work.activeRevision }">
               <i />
@@ -85,7 +121,18 @@ function unitName(unitType: 'episode' | 'chapter') {
             继续编辑
             <UIcon name="i-lucide-arrow-right" aria-hidden="true" />
           </NuxtLink>
-          <span v-else class="open-work open-work--disabled">后续版本功能待下一切片</span>
+          <button
+            v-else-if="work.currentPublished"
+            data-create-revision
+            class="open-work"
+            type="button"
+            :disabled="!hydrated || creatingRevisionFor === work.id"
+            @click="createNextRevision(work.id)"
+          >
+            {{ creatingRevisionFor === work.id ? '正在创建…' : `基于 v${work.currentPublished.version} 创建草稿` }}
+            <UIcon name="i-lucide-copy-plus" aria-hidden="true" />
+          </button>
+          <span v-else class="open-work open-work--disabled">先完成 V1 发布</span>
         </li>
       </ol>
     </section>
@@ -160,8 +207,11 @@ function unitName(unitType: 'episode' | 'chapter') {
 .version-track .empty i { background: #f7f9fc; box-shadow: 0 0 0 1px #94a3b8; }
 .version-track strong,
 .version-track span { font-size: .8rem; }
+.version-track a { color: #172033; font-size: .8rem; font-weight: 700; }
 .open-work { min-width: 7rem; }
 .open-work--disabled { border-color: #cbd5e1; color: #64748b; background: #f1f5f9; }
+.catalogue-error { margin: 0; padding: .8rem 0; color: #be123c; border-bottom: 1px solid #fecdd3; }
+.open-work:disabled { cursor: wait; opacity: .65; }
 @media (max-width: 58rem) {
   .work-list > li { grid-template-columns: 1fr; gap: 1.2rem; }
   .open-work { width: fit-content; }

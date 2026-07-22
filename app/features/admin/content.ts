@@ -78,3 +78,21 @@ export interface ManagedWorkSummaryDTO {
   }
   history: { id: string, version: number, status: 'published' | 'archived' }[]
 }
+
+export interface RevisionHistoryItemDTO {
+  id: string
+  version: number
+  status: RevisionStatus
+  baseRevisionId: string | null
+  contentVersion: number
+  createdAt: string
+  updatedAt: string
+  publishedAt: string | null
+  isCurrentPublished: boolean
+}
+
+export interface RevisionDiffDTO {
+  baseRevisionId: string | null
+  revisionId: string
+  diff: ImportPreviewDTO['diff']
+}

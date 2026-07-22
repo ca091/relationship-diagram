@@ -37,8 +37,13 @@ export default async function globalSetup() {
         )
       `
       await transaction`
-        insert into work_revisions (id, work_id, version, status, published_at)
-        values (${e2eFixtureIds.revision}, ${e2eFixtureIds.work}, 1, 'published', now())
+        insert into work_revisions (
+          id, work_id, version, status, slug, title, unit_type, total_units, published_at
+        )
+        values (
+          ${e2eFixtureIds.revision}, ${e2eFixtureIds.work}, 1, 'published',
+          'e2e-public-graph', 'E2E 星图档案', 'episode', 4, now()
+        )
       `
       await transaction`
         insert into factions (id, revision_id, stable_key, name, description, sort_order)

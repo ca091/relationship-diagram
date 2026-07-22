@@ -4,10 +4,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq, like } from 'drizzle-orm'
 
 import { createDatabase } from '../../server/database/client'
-import { workRevisions, works } from '../../server/database/schema'
+import { evidenceLinks, sources, workRevisions, works } from '../../server/database/schema'
 import { commitImport, previewImport } from '../../server/features/import/import.service'
 import {
   createManagedWork,
+  createNextManagedRevision,
+  ActiveRevisionExistsError,
+  BaseRevisionConflictError,
   ImmutableRevisionError,
   publishManagedRevision,
   RevisionNotPublishableError,
@@ -162,5 +165,161 @@ describe('revision publishing lifecycle', () => {
       rawJson,
       previewHash
     })).rejects.toBeInstanceOf(ImmutableRevisionError)
+  })
+
+  it('clones the complete published snapshot into one isolated V2 draft', async () => {
+    const first = await createImportedRevision('clone')
+    await submitManagedRevisionForReview(database.db, first)
+    await publishManagedRevision(database.db, {
+      ...first,
+      acknowledgedWarningIds: []
+    })
+
+    const second = await createNextManagedRevision(database.db, { workId: first.workId })
+
+    expect(second).toMatchObject({
+      workId: first.workId,
+      version: 2,
+      contentVersion: 1,
+      baseRevisionId: first.revisionId
+    })
+    expect(second.revisionId).not.toBe(first.revisionId)
+
+    const [firstSources, secondSources, firstEvidence, secondEvidence] = await Promise.all([
+      database.db.select().from(sources).where(eq(sources.revisionId, first.revisionId)),
+      database.db.select().from(sources).where(eq(sources.revisionId, second.revisionId)),
+      database.db.select().from(evidenceLinks).where(eq(evidenceLinks.revisionId, first.revisionId)),
+      database.db.select().from(evidenceLinks).where(eq(evidenceLinks.revisionId, second.revisionId))
+    ])
+    expect(secondSources.map(item => item.stableKey)).toEqual(firstSources.map(item => item.stableKey))
+    expect(secondSources[0]?.id).not.toBe(firstSources[0]?.id)
+    expect(secondEvidence[0]?.sourceId).toBe(secondSources[0]?.id)
+    expect(secondEvidence[0]?.sourceId).not.toBe(firstEvidence[0]?.sourceId)
+
+    await expect(createNextManagedRevision(database.db, { workId: first.workId }))
+      .rejects.toBeInstanceOf(ActiveRevisionExistsError)
+  })
+
+  it('does not expose V2 work metadata before V2 is published', async () => {
+    const first = await createImportedRevision('metadata')
+    await submitManagedRevisionForReview(database.db, first)
+    await publishManagedRevision(database.db, {
+      ...first,
+      acknowledgedWarningIds: []
+    })
+    const second = await createNextManagedRevision(database.db, { workId: first.workId })
+    const changedSlug = `${slugPrefix}metadata-v2`
+    const rawJson = JSON.stringify({
+      ...validAdminImport,
+      work: {
+        ...validAdminImport.work,
+        slug: changedSlug,
+        title: 'V2 private title'
+      }
+    })
+    const preview = await previewImport(database.db, { ...second, rawJson })
+    const committed = await commitImport(database.db, {
+      ...second,
+      rawJson,
+      contentVersion: second.contentVersion,
+      previewHash: preview.previewHash
+    })
+
+    const [beforePublish] = await database.db.select().from(works).where(eq(works.id, first.workId))
+    expect(beforePublish).toMatchObject({
+      slug: `${slugPrefix}metadata`,
+      title: validAdminImport.work.title,
+      currentPublishedRevisionId: first.revisionId
+    })
+
+    await submitManagedRevisionForReview(database.db, { ...second, ...committed })
+    await publishManagedRevision(database.db, {
+      ...second,
+      ...committed,
+      acknowledgedWarningIds: []
+    })
+    const [afterPublish] = await database.db.select().from(works).where(eq(works.id, first.workId))
+    expect(afterPublish).toMatchObject({
+      slug: changedSlug,
+      title: 'V2 private title',
+      currentPublishedRevisionId: second.revisionId
+    })
+  })
+
+  it('leaves the public pointer unchanged when a V2 base becomes stale', async () => {
+    const first = await createImportedRevision('stale-base')
+    await submitManagedRevisionForReview(database.db, first)
+    await publishManagedRevision(database.db, { ...first, acknowledgedWarningIds: [] })
+    const second = await createNextManagedRevision(database.db, { workId: first.workId })
+    await submitManagedRevisionForReview(database.db, second)
+
+    const [newerPublished] = await database.db.insert(workRevisions).values({
+      workId: first.workId,
+      version: 3,
+      status: 'published',
+      baseRevisionId: first.revisionId,
+      slug: `${slugPrefix}stale-base`,
+      title: validAdminImport.work.title,
+      unitType: validAdminImport.work.unitType,
+      totalUnits: validAdminImport.work.totalUnits,
+      publishedAt: new Date()
+    }).returning({ id: workRevisions.id })
+    if (!newerPublished) throw new Error('Fixture revision was not created')
+    await database.db.update(workRevisions).set({ status: 'archived' })
+      .where(eq(workRevisions.id, first.revisionId))
+    await database.db.update(works).set({ currentPublishedRevisionId: newerPublished.id })
+      .where(eq(works.id, first.workId))
+
+    await expect(publishManagedRevision(database.db, {
+      ...second,
+      acknowledgedWarningIds: []
+    })).rejects.toBeInstanceOf(BaseRevisionConflictError)
+
+    const [work] = await database.db.select().from(works).where(eq(works.id, first.workId))
+    const [unchangedDraft] = await database.db.select().from(workRevisions)
+      .where(eq(workRevisions.id, second.revisionId))
+    expect(work?.currentPublishedRevisionId).toBe(newerPublished.id)
+    expect(unchangedDraft?.status).toBe('review')
+  })
+
+  it('rolls back the whole publish when draft public metadata conflicts', async () => {
+    const first = await createImportedRevision('publish-rollback')
+    await submitManagedRevisionForReview(database.db, first)
+    await publishManagedRevision(database.db, { ...first, acknowledgedWarningIds: [] })
+    const second = await createNextManagedRevision(database.db, { workId: first.workId })
+    const conflictingSlug = `${slugPrefix}occupied-public-slug`
+    await createManagedWork(database.db, {
+      slug: conflictingSlug,
+      title: 'Slug owner',
+      unitType: 'episode',
+      totalUnits: 1
+    })
+    const rawJson = JSON.stringify({
+      ...validAdminImport,
+      work: { ...validAdminImport.work, slug: conflictingSlug }
+    })
+    const preview = await previewImport(database.db, { ...second, rawJson })
+    const committed = await commitImport(database.db, {
+      ...second,
+      rawJson,
+      contentVersion: second.contentVersion,
+      previewHash: preview.previewHash
+    })
+    await submitManagedRevisionForReview(database.db, { ...second, ...committed })
+
+    await expect(publishManagedRevision(database.db, {
+      ...second,
+      ...committed,
+      acknowledgedWarningIds: []
+    })).rejects.toThrow()
+
+    const [work] = await database.db.select().from(works).where(eq(works.id, first.workId))
+    const [firstStored] = await database.db.select().from(workRevisions)
+      .where(eq(workRevisions.id, first.revisionId))
+    const [secondStored] = await database.db.select().from(workRevisions)
+      .where(eq(workRevisions.id, second.revisionId))
+    expect(work?.currentPublishedRevisionId).toBe(first.revisionId)
+    expect(firstStored?.status).toBe('published')
+    expect(secondStored?.status).toBe('review')
   })
 })

@@ -131,6 +131,8 @@ export const revisionRouteParamsSchema = z.object({
   revisionId: z.string().uuid()
 })
 
+export const workRouteParamsSchema = revisionRouteParamsSchema.pick({ id: true })
+
 export const publishIssueSchema = z.object({
   id: z.string().min(1),
   code: z.string().min(1),

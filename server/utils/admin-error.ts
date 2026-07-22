@@ -4,13 +4,15 @@ import { ZodError } from 'zod'
 import { ImportValidationError } from '../features/import/import.schema'
 import { ImportPreviewMismatchError } from '../features/import/import.service'
 import {
+  ActiveRevisionExistsError,
   BaseRevisionConflictError,
   ContentVersionConflictError,
   ImmutableRevisionError,
   InvalidRevisionTransitionError,
   RevisionNotFoundError,
   RevisionNotPublishableError,
-  UnacknowledgedWarningsError
+  UnacknowledgedWarningsError,
+  WorkNotPublishedError
 } from '../features/revisions/revision.service'
 
 function httpError(error: unknown) {
@@ -56,6 +58,20 @@ export function toAdminHttpError(error: unknown) {
       statusCode: 409,
       statusMessage: 'Revision status conflict',
       data: { code: 'invalid_revision_transition' }
+    })
+  }
+  if (error instanceof ActiveRevisionExistsError) {
+    return createError({
+      statusCode: 409,
+      statusMessage: 'An active revision already exists',
+      data: { code: 'active_revision_exists' }
+    })
+  }
+  if (error instanceof WorkNotPublishedError) {
+    return createError({
+      statusCode: 409,
+      statusMessage: 'A published revision is required',
+      data: { code: 'work_not_published' }
     })
   }
   if (error instanceof ImportPreviewMismatchError) {

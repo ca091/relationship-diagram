@@ -77,6 +77,14 @@ export const workRevisions = pgTable('work_revisions', {
   status: revisionStatusEnum('status').notNull(),
   baseRevisionId: uuid('base_revision_id')
     .references((): AnyPgColumn => workRevisions.id, { onDelete: 'set null' }),
+  slug: varchar('slug', { length: 255 }).notNull(),
+  title: text('title').notNull(),
+  originalTitle: text('original_title'),
+  description: text('description'),
+  year: integer('year'),
+  coverUrl: text('cover_url'),
+  unitType: unitTypeEnum('unit_type').notNull(),
+  totalUnits: integer('total_units').notNull(),
   contentVersion: integer('content_version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -87,7 +95,9 @@ export const workRevisions = pgTable('work_revisions', {
     .on(table.workId)
     .where(sql`${table.status} in ('draft', 'review')`),
   check('work_revisions_version_positive', sql`${table.version} > 0`),
-  check('work_revisions_content_version_positive', sql`${table.contentVersion} > 0`)
+  check('work_revisions_content_version_positive', sql`${table.contentVersion} > 0`),
+  check('work_revisions_total_units_positive', sql`${table.totalUnits} > 0`),
+  check('work_revisions_year_range', sql`${table.year} is null or ${table.year} between 1 and 9999`)
 ])
 
 export const factions = pgTable('factions', {

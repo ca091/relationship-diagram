@@ -23,6 +23,12 @@ const ids = {
 } as const
 
 const database = createDatabase(resolveTestDatabaseUrl())
+const revisionMetadata = {
+  slug: 'managed-content-schema-test',
+  title: 'Managed Content Schema Test',
+  unitType: 'chapter' as const,
+  totalUnits: 2
+}
 
 async function cleanRows() {
   await database.db.delete(works).where(inArray(works.id, [ids.work]))
@@ -54,21 +60,24 @@ describe('managed content database constraints', () => {
       id: ids.draft,
       workId: ids.work,
       version: 1,
-      status: 'draft'
+      status: 'draft',
+      ...revisionMetadata
     })
 
     await expect(database.db.insert(workRevisions).values({
       id: ids.secondActive,
       workId: ids.work,
       version: 2,
-      status: 'review'
+      status: 'review',
+      ...revisionMetadata
     })).rejects.toThrow()
 
     await expect(database.db.insert(workRevisions).values({
       id: ids.published,
       workId: ids.work,
       version: 2,
-      status: 'published'
+      status: 'published',
+      ...revisionMetadata
     })).resolves.toBeDefined()
   })
 
@@ -77,7 +86,8 @@ describe('managed content database constraints', () => {
       id: ids.draft,
       workId: ids.work,
       version: 1,
-      status: 'draft'
+      status: 'draft',
+      ...revisionMetadata
     }).returning()
 
     expect(revision?.contentVersion).toBe(1)
@@ -89,7 +99,8 @@ describe('managed content database constraints', () => {
       id: ids.draft,
       workId: ids.work,
       version: 1,
-      status: 'draft'
+      status: 'draft',
+      ...revisionMetadata
     })
     await database.db.insert(sources).values({
       id: ids.source,

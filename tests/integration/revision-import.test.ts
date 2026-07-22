@@ -156,7 +156,7 @@ describe('revision import lifecycle', () => {
     expect(revision?.contentVersion).toBe(1)
   })
 
-  it('rolls back deleted collections when work metadata violates uniqueness', async () => {
+  it('keeps draft metadata private even when its future public slug conflicts', async () => {
     const first = await createManagedWork(database.db, {
       slug: `${slugPrefix}rollback-source`,
       title: 'Rollback Source',
@@ -196,7 +196,7 @@ describe('revision import lifecycle', () => {
       rawJson: conflictingRaw,
       contentVersion: 2,
       previewHash: conflictingPreview.previewHash
-    })).rejects.toThrow()
+    })).resolves.toEqual({ contentVersion: 3 })
 
     const [revision] = await database.db.select()
       .from(workRevisions)
@@ -207,7 +207,12 @@ describe('revision import lifecycle', () => {
     const [characterCount] = await database.db.select({ value: count() })
       .from(characters)
       .where(eq(characters.revisionId, first.revisionId))
-    expect(revision?.contentVersion).toBe(2)
+    const [publicWork] = await database.db.select().from(works).where(eq(works.id, first.workId))
+    expect(revision).toMatchObject({
+      contentVersion: 3,
+      slug: `${slugPrefix}rollback-conflict`
+    })
+    expect(publicWork?.slug).toBe(`${slugPrefix}rollback-source`)
     expect(characterCount?.value).toBe(2)
   })
 })

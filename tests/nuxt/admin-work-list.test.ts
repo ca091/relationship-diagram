@@ -53,6 +53,8 @@ describe('administrator work catalogue', () => {
     expect(wrapper.text()).toContain('1 个历史版本')
     expect(wrapper.get('[data-open-active]').attributes('href'))
       .toContain('/admin/works/work-1/revisions/revision-3')
+    expect(wrapper.get('[data-open-current]').attributes('href'))
+      .toContain('/admin/works/work-1/revisions/revision-2')
   })
 
   it('explains the empty state and links to work creation', async () => {
@@ -94,5 +96,47 @@ describe('administrator work catalogue', () => {
     })
     expect(testState.navigateTo)
       .toHaveBeenCalledWith('/admin/works/work-1/revisions/revision-1')
+  })
+
+  it('creates V2 from the current release only when no active draft exists', async () => {
+    testState.useFetch.mockReturnValueOnce({
+      data: ref({
+        works: [{
+          id: 'work-1',
+          slug: 'the-signal',
+          title: 'The Signal',
+          unitType: 'episode',
+          totalUnits: 4,
+          updatedAt: '2026-07-21T00:00:00.000Z',
+          currentPublished: { id: 'revision-1', version: 1 },
+          history: []
+        }]
+      }),
+      error: ref(null),
+      status: ref('success'),
+      refresh: testState.refresh
+    })
+    testState.createWork.mockResolvedValueOnce({
+      workId: 'work-1',
+      revisionId: 'revision-2',
+      version: 2
+    })
+    const wrapper = await mountSuspended(AdminWorkListPage)
+
+    await wrapper.get('[data-create-revision]').trigger('click')
+    await flushPromises()
+
+    expect(testState.createWork).toHaveBeenCalledWith('/api/admin/works/work-1/revisions', {
+      method: 'POST'
+    })
+    expect(testState.navigateTo)
+      .toHaveBeenCalledWith('/admin/works/work-1/revisions/revision-2')
+  })
+
+  it('does not offer another revision while one is active', async () => {
+    const wrapper = await mountSuspended(AdminWorkListPage)
+
+    expect(wrapper.find('[data-create-revision]').exists()).toBe(false)
+    expect(wrapper.get('[data-open-active]').text()).toContain('继续编辑')
   })
 })

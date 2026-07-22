@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 
 import type { Database } from '../../database/client'
 import {
@@ -34,6 +34,20 @@ export class ContentVersionConflictError extends Error {
   constructor() {
     super('Revision content version is stale')
     this.name = 'ContentVersionConflictError'
+  }
+}
+
+export class WorkNotPublishedError extends Error {
+  constructor() {
+    super('A published revision is required before creating the next version')
+    this.name = 'WorkNotPublishedError'
+  }
+}
+
+export class ActiveRevisionExistsError extends Error {
+  constructor() {
+    super('The work already has an active revision')
+    this.name = 'ActiveRevisionExistsError'
   }
 }
 
@@ -137,7 +151,15 @@ export async function createEmptyManagedWork(db: Database, input: WorkCreate) {
       workId: work.id,
       version: 1,
       status: 'draft',
-      baseRevisionId: null
+      baseRevisionId: null,
+      slug: input.slug,
+      title: input.title,
+      originalTitle: input.originalTitle,
+      description: input.description,
+      year: input.year,
+      coverUrl: input.coverUrl,
+      unitType: input.unitType,
+      totalUnits: input.totalUnits
     }).returning({
       id: workRevisions.id,
       version: workRevisions.version,
@@ -161,14 +183,14 @@ export async function loadManagedRevisionSnapshot(
 ): Promise<ManagedRevisionSnapshot> {
   const [header] = await db.select({
     workId: works.id,
-    slug: works.slug,
-    title: works.title,
-    originalTitle: works.originalTitle,
-    description: works.description,
-    year: works.year,
-    coverUrl: works.coverUrl,
-    unitType: works.unitType,
-    totalUnits: works.totalUnits,
+    slug: workRevisions.slug,
+    title: workRevisions.title,
+    originalTitle: workRevisions.originalTitle,
+    description: workRevisions.description,
+    year: workRevisions.year,
+    coverUrl: workRevisions.coverUrl,
+    unitType: workRevisions.unitType,
+    totalUnits: workRevisions.totalUnits,
     revisionId: workRevisions.id,
     revisionWorkId: workRevisions.workId,
     version: workRevisions.version,
@@ -318,7 +340,7 @@ export async function replaceManagedRevision(
     await tx.delete(factions).where(eq(factions.revisionId, input.revisionId))
 
     const snapshot = input.snapshot
-    await tx.update(works).set({
+    await tx.update(workRevisions).set({
       slug: snapshot.work.slug,
       title: snapshot.work.title,
       originalTitle: snapshot.work.originalTitle ?? null,
@@ -328,7 +350,7 @@ export async function replaceManagedRevision(
       unitType: snapshot.work.unitType,
       totalUnits: snapshot.work.totalUnits,
       updatedAt: new Date()
-    }).where(eq(works.id, input.workId))
+    }).where(eq(workRevisions.id, input.revisionId))
 
     if (snapshot.factions.length > 0) {
       await tx.insert(factions).values(snapshot.factions.map(item => ({
@@ -418,5 +440,152 @@ export async function replaceManagedRevision(
     })
     if (!updated) throw new RevisionNotFoundError()
     return updated
+  })
+}
+
+export async function clonePublishedManagedRevision(
+  db: Database,
+  input: { workId: string }
+): Promise<{
+  workId: string
+  revisionId: string
+  version: number
+  contentVersion: number
+  baseRevisionId: string
+}> {
+  return db.transaction(async (tx) => {
+    const [work] = await tx.select().from(works)
+      .where(eq(works.id, input.workId))
+      .for('update')
+      .limit(1)
+    if (!work) throw new RevisionNotFoundError()
+    if (!work.currentPublishedRevisionId) throw new WorkNotPublishedError()
+
+    const [active] = await tx.select({ id: workRevisions.id })
+      .from(workRevisions)
+      .where(and(
+        eq(workRevisions.workId, input.workId),
+        sql`${workRevisions.status} in ('draft', 'review')`
+      ))
+      .limit(1)
+    if (active) throw new ActiveRevisionExistsError()
+
+    const base = await loadManagedRevisionSnapshot(
+      tx,
+      input.workId,
+      work.currentPublishedRevisionId
+    )
+    if (base.revision.status !== 'published') throw new WorkNotPublishedError()
+
+    const [latest] = await tx.select({ version: workRevisions.version })
+      .from(workRevisions)
+      .where(eq(workRevisions.workId, input.workId))
+      .orderBy(desc(workRevisions.version))
+      .limit(1)
+    const version = (latest?.version ?? 0) + 1
+    const [revision] = await tx.insert(workRevisions).values({
+      workId: input.workId,
+      version,
+      status: 'draft',
+      baseRevisionId: base.revision.id,
+      slug: base.work.slug,
+      title: base.work.title,
+      originalTitle: base.work.originalTitle,
+      description: base.work.description,
+      year: base.work.year,
+      coverUrl: base.work.coverUrl,
+      unitType: base.work.unitType,
+      totalUnits: base.work.totalUnits
+    }).returning({
+      id: workRevisions.id,
+      contentVersion: workRevisions.contentVersion
+    })
+    if (!revision) throw new Error('Revision clone did not return a row')
+
+    if (base.factions.length > 0) {
+      await tx.insert(factions).values(base.factions.map(item => ({
+        revisionId: revision.id,
+        stableKey: item.stableKey,
+        name: item.name,
+        description: item.description,
+        sortOrder: item.order,
+        origin: item.origin,
+        reviewStatus: item.reviewStatus
+      })))
+    }
+    if (base.characters.length > 0) {
+      await tx.insert(characters).values(base.characters.map(item => ({
+        revisionId: revision.id,
+        stableKey: item.stableKey,
+        name: item.name,
+        aliases: item.aliases,
+        summary: item.summary,
+        avatarUrl: item.avatarUrl,
+        factionKey: item.factionKey,
+        importance: item.importance,
+        introducedAt: item.introducedAt,
+        revealedAt: item.revealedAt,
+        sortOrder: item.order,
+        origin: item.origin,
+        reviewStatus: item.reviewStatus
+      })))
+    }
+    if (base.relationships.length > 0) {
+      await tx.insert(relationships).values(base.relationships.map(item => ({
+        revisionId: revision.id,
+        stableKey: item.stableKey,
+        sourceKey: item.sourceKey,
+        targetKey: item.targetKey,
+        type: item.type,
+        label: item.label,
+        directed: item.directed,
+        strength: item.strength,
+        activeFrom: item.activeFrom,
+        activeTo: item.activeTo,
+        revealedAt: item.revealedAt,
+        summary: item.summary,
+        sortOrder: item.order,
+        origin: item.origin,
+        reviewStatus: item.reviewStatus
+      })))
+    }
+
+    const clonedSources = base.sources.length === 0
+      ? []
+      : await tx.insert(sources).values(base.sources.map(item => ({
+          revisionId: revision.id,
+          stableKey: item.stableKey,
+          url: item.url,
+          title: item.title,
+          domain: item.domain,
+          retrievedAt: item.retrievedAt,
+          excerpt: item.excerpt
+        }))).returning({ id: sources.id, stableKey: sources.stableKey })
+    const sourceIds = new Map(clonedSources.map(item => [item.stableKey, item.id]))
+    if (base.evidence.length > 0) {
+      await tx.insert(evidenceLinks).values(base.evidence.map((item) => {
+        const sourceId = sourceIds.get(item.sourceKey)
+        if (!sourceId) throw new Error(`Missing cloned source: ${item.sourceKey}`)
+        return {
+          revisionId: revision.id,
+          targetKind: item.targetKind,
+          targetKey: item.targetKey,
+          sourceId
+        }
+      }))
+    }
+    const layoutValues = (['faction', 'free'] as const)
+      .flatMap(mode => base.layouts[mode]
+        ? [{ revisionId: revision.id, mode, positions: base.layouts[mode].positions }]
+        : [])
+    if (layoutValues.length > 0) await tx.insert(graphLayouts).values(layoutValues)
+
+    return {
+      workId: input.workId,
+      revisionId: revision.id,
+      version,
+      contentVersion: revision.contentVersion,
+      baseRevisionId: base.revision.id
+    }
   })
 }

@@ -1,13 +1,16 @@
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, lt } from 'drizzle-orm'
 
 import { getDatabase, type Database } from '../../database/client'
 import { workRevisions, works } from '../../database/schema'
 import {
+  ActiveRevisionExistsError,
+  clonePublishedManagedRevision,
   ContentVersionConflictError,
   createEmptyManagedWork,
   ImmutableRevisionError,
   loadManagedRevisionSnapshot,
-  RevisionNotFoundError
+  RevisionNotFoundError,
+  WorkNotPublishedError
 } from './revision.repository'
 import {
   workCreateSchema,
@@ -16,11 +19,14 @@ import {
   type WorkCreate
 } from './revision.schema'
 import { validateRevisionData } from './revision-validation'
+import { diffRevisions } from './revision-diff'
 
 export {
+  ActiveRevisionExistsError,
   ContentVersionConflictError,
   ImmutableRevisionError,
-  RevisionNotFoundError
+  RevisionNotFoundError,
+  WorkNotPublishedError
 }
 
 export function createManagedWork(db: Database, input: WorkCreate) {
@@ -29,6 +35,14 @@ export function createManagedWork(db: Database, input: WorkCreate) {
 
 export function createManagedWorkWithApplicationDatabase(input: WorkCreate) {
   return createManagedWork(getDatabase(), input)
+}
+
+export function createNextManagedRevision(db: Database, input: { workId: string }) {
+  return clonePublishedManagedRevision(db, input)
+}
+
+export function createNextManagedRevisionWithApplicationDatabase(input: { workId: string }) {
+  return createNextManagedRevision(getDatabase(), input)
 }
 
 export async function listManagedWorks(db: Database) {
@@ -98,6 +112,81 @@ export function getManagedRevisionWithApplicationDatabase(input: {
   revisionId: string
 }) {
   return loadManagedRevisionSnapshot(getDatabase(), input.workId, input.revisionId)
+}
+
+export async function listManagedRevisions(db: Database, input: { workId: string }) {
+  const rows = await db.select({
+    id: workRevisions.id,
+    version: workRevisions.version,
+    status: workRevisions.status,
+    baseRevisionId: workRevisions.baseRevisionId,
+    contentVersion: workRevisions.contentVersion,
+    createdAt: workRevisions.createdAt,
+    updatedAt: workRevisions.updatedAt,
+    publishedAt: workRevisions.publishedAt,
+    currentPublishedRevisionId: works.currentPublishedRevisionId
+  }).from(workRevisions)
+    .innerJoin(works, eq(works.id, workRevisions.workId))
+    .where(eq(workRevisions.workId, input.workId))
+    .orderBy(desc(workRevisions.version))
+  if (rows.length === 0) throw new RevisionNotFoundError()
+  return rows.map(row => ({
+    id: row.id,
+    version: row.version,
+    status: row.status,
+    baseRevisionId: row.baseRevisionId,
+    contentVersion: row.contentVersion,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    publishedAt: row.publishedAt,
+    isCurrentPublished: row.id === row.currentPublishedRevisionId
+  }))
+}
+
+export function listManagedRevisionsWithApplicationDatabase(input: { workId: string }) {
+  return listManagedRevisions(getDatabase(), input)
+}
+
+export async function getManagedRevisionDiff(
+  db: Database,
+  input: { workId: string, revisionId: string }
+) {
+  const target = await loadManagedRevisionSnapshot(db, input.workId, input.revisionId)
+  let baseRevisionId = target.revision.baseRevisionId
+  if (!baseRevisionId) {
+    const [predecessor] = await db.select({ id: workRevisions.id })
+      .from(workRevisions)
+      .where(and(
+        eq(workRevisions.workId, input.workId),
+        lt(workRevisions.version, target.revision.version)
+      ))
+      .orderBy(desc(workRevisions.version))
+      .limit(1)
+    baseRevisionId = predecessor?.id ?? null
+  }
+  const base = baseRevisionId
+    ? await loadManagedRevisionSnapshot(db, input.workId, baseRevisionId)
+    : {
+        work: {},
+        factions: [],
+        characters: [],
+        relationships: [],
+        sources: [],
+        evidence: [],
+        layouts: {}
+      }
+  return {
+    baseRevisionId,
+    revisionId: target.revision.id,
+    diff: diffRevisions(base, target)
+  }
+}
+
+export function getManagedRevisionDiffWithApplicationDatabase(input: {
+  workId: string
+  revisionId: string
+}) {
+  return getManagedRevisionDiff(getDatabase(), input)
 }
 
 export class InvalidRevisionTransitionError extends Error {
@@ -254,6 +343,14 @@ export async function publishManagedRevision(
     })
     await tx.update(works).set({
       currentPublishedRevisionId: revision.id,
+      slug: revision.slug,
+      title: revision.title,
+      originalTitle: revision.originalTitle,
+      description: revision.description,
+      year: revision.year,
+      coverUrl: revision.coverUrl,
+      unitType: revision.unitType,
+      totalUnits: revision.totalUnits,
       updatedAt: publishedAt
     }).where(eq(works.id, work.id))
 

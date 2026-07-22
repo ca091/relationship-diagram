@@ -63,6 +63,7 @@ const snapshot = {
 
 test('administrator publishes a complete V1 and public readers receive it', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-desktop', 'V1 mutation runs once on desktop')
+  test.setTimeout(90_000)
 
   await page.goto('/admin/login')
   await page.waitForFunction(() => Boolean(
@@ -103,4 +104,52 @@ test('administrator publishes a complete V1 and public readers receive it', asyn
   const graph = await graphResponse.json()
   expect(graph.revision).toMatchObject({ version: 1 })
   expect(graph.characters.map((character: { name: string }) => character.name)).toEqual(['岚', '禾'])
+
+  await page.goto('/admin/works')
+  const workRow = page.getByRole('listitem').filter({ hasText: snapshot.work.title })
+  await expect(workRow.getByText('当前发布 v1')).toBeVisible()
+  await workRow.getByRole('button', { name: '基于 v1 创建草稿' }).click()
+  await expect(page).toHaveURL(/\/admin\/works\/.+\/revisions\/.+/)
+  await expect(page.getByText('编辑中草稿 · v2')).toBeVisible()
+
+  const v2Snapshot = {
+    ...snapshot,
+    relationships: snapshot.relationships.map(relationship => ({
+      ...relationship,
+      label: 'V2：共同破解信号'
+    }))
+  }
+  await page.getByLabel('粘贴完整目标快照').fill(JSON.stringify(v2Snapshot, null, 2))
+  await page.getByRole('button', { name: '预览变更' }).click()
+  await expect(page.getByText('关系').locator('..').getByText('修改 1')).toBeVisible()
+  await page.getByLabel('我已阅读：人工关系尚未关联来源').check()
+  await page.getByRole('button', { name: '确认写入草稿' }).click()
+
+  const stillV1Response = await page.request.get(`/api/works/${snapshot.work.slug}/graph`)
+  const stillV1Graph = await stillV1Response.json()
+  expect(stillV1Graph.revision).toMatchObject({ version: 1 })
+  expect(stillV1Graph.relationships[0].label).toBe('共同追踪信号')
+
+  await expect(page.getByText('相对 v1')).toBeVisible()
+  await page.getByRole('button', { name: '重新校验' }).click()
+  await page.getByRole('button', { name: '提交审核' }).click()
+  await expect(page.getByText('审核中').first()).toBeVisible()
+  await page.getByLabel('发布前确认：人工关系尚未关联来源').check()
+  await page.getByRole('button', { name: '发布 v2' }).click()
+  await expect(page).toHaveURL(new RegExp(`/works/${snapshot.work.slug}(?:\\?.*)?$`))
+
+  const v2GraphResponse = await page.request.get(`/api/works/${snapshot.work.slug}/graph`)
+  const v2Graph = await v2GraphResponse.json()
+  expect(v2Graph.revision).toMatchObject({ version: 2 })
+  expect(v2Graph.relationships[0].label).toBe('V2：共同破解信号')
+
+  await page.goto('/admin/works')
+  await expect(page.getByText('当前发布 v2')).toBeVisible()
+  await expect(page.getByText('1 个历史版本')).toBeVisible()
+  await page.getByRole('link', { name: '当前发布 v2' }).click()
+  await expect(page.getByText('这个版本已经锁定')).toBeVisible()
+  await page.getByRole('link', { name: /v1.*历史版本/ }).click()
+  await expect(page.getByText('历史版本 · v1')).toBeVisible()
+  await expect(page.getByText('这个版本已经锁定')).toBeVisible()
+  await expect(page.getByLabel('粘贴完整目标快照')).toHaveCount(0)
 })

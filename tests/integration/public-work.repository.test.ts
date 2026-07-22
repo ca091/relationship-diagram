@@ -32,6 +32,15 @@ const ids = {
 const database = createDatabase(databaseUrl)
 const repository = createPublicWorkRepository(database.db)
 
+function revisionMetadata(input: {
+  slug: string
+  title: string
+  unitType: 'episode' | 'chapter'
+  totalUnits: number
+}) {
+  return input
+}
+
 async function cleanTestRows() {
   await database.db.delete(works).where(inArray(works.id, [
     ids.work,
@@ -73,19 +82,37 @@ async function seedPublishedSnapshot() {
       workId: ids.work,
       version: 1,
       status: 'published',
+      ...revisionMetadata({
+        slug: 'the-signal-repository-test',
+        title: 'The Signal',
+        unitType: 'episode',
+        totalUnits: 4
+      }),
       publishedAt: new Date('2026-01-01T00:00:00.000Z')
     },
     {
       id: ids.draftRevision,
       workId: ids.work,
       version: 2,
-      status: 'draft'
+      status: 'draft',
+      ...revisionMetadata({
+        slug: 'draft-the-signal-repository-test',
+        title: 'Draft The Signal',
+        unitType: 'episode',
+        totalUnits: 5
+      })
     },
     {
       id: ids.otherRevision,
       workId: ids.otherWork,
       version: 1,
       status: 'published',
+      ...revisionMetadata({
+        slug: 'other-repository-test',
+        title: 'Other Work',
+        unitType: 'episode',
+        totalUnits: 1
+      }),
       publishedAt: new Date('2026-01-01T00:00:00.000Z')
     }
   ])
@@ -265,13 +292,25 @@ describe('public work repository', () => {
         id: '00000000-0000-4000-8000-000000000014',
         workId: ids.catalogueWorkB,
         version: 1,
-        status: 'published'
+        status: 'published',
+        ...revisionMetadata({
+          slug: 'alpha-b-repository-test',
+          title: 'Alpha Work',
+          unitType: 'chapter',
+          totalUnits: 2
+        })
       },
       {
         id: '00000000-0000-4000-8000-000000000015',
         workId: ids.catalogueWorkA,
         version: 2,
-        status: 'published'
+        status: 'published',
+        ...revisionMetadata({
+          slug: 'alpha-a-repository-test',
+          title: 'Alpha Work',
+          unitType: 'episode',
+          totalUnits: 3
+        })
       }
     ])
     await database.db.update(works)
