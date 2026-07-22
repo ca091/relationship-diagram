@@ -6,7 +6,7 @@ Updated: 2026-07-22
 
 The repository is migrating from an administrator-managed publishing workflow to a Skill-driven snapshot workflow. The administrator UI, Better Auth, JSON import, review, and publish services have been removed. Public graph behavior remains the product core.
 
-The private `WorkSnapshotInput` contract, two-table JSONB baseline, public snapshot projection, atomic version repository, and protected content HTTP API are complete. Both development and test databases have applied the clean migration successfully.
+The private `WorkSnapshotInput` contract, two-table JSONB baseline, public snapshot projection, atomic version repository, protected content HTTP API, and deterministic `graph:data` CLI are complete. Both development and test databases have applied the clean migration successfully.
 
 ## Capability Matrix
 
@@ -19,7 +19,7 @@ The private `WorkSnapshotInput` contract, two-table JSONB baseline, public snaps
 | Public JSONB repository | Complete | Current snapshot join and private-to-public DTO mapper |
 | Atomic content operations | Complete | Create, canonical hash no-op, replace, retention, history, permanent delete |
 | Protected content API | Complete | Bearer key, 1 MiB/depth/schema checks, exact ETag and delete confirmation |
-| `graph:data` CLI | Pending | Local/remote policy and deterministic CRUD client |
+| `graph:data` CLI | Complete | Validate/list/get/create/update/delete/versions, `.env` precedence, remote-write and delete guards |
 | Repository Codex Skill | Pending | Online research, source evidence, stable-key updates |
 | Browser closure | Pending | CLI create/update/delete through a real Cytoscape instance |
 
@@ -31,16 +31,16 @@ The private `WorkSnapshotInput` contract, two-table JSONB baseline, public snaps
 - Public JSONB slice: 6 focused files and 64 tests passed; Nuxt typecheck passed.
 - Atomic repository slice: 3 focused files and 11 tests passed; Nuxt typecheck passed.
 - Protected API slice: targeted ESLint passed; 3 focused files and 23 tests passed; Nuxt typecheck passed.
+- CLI slice: targeted ESLint passed; 23 CLI/schema tests passed; Nuxt typecheck and real fixture validation passed.
 
 ## Current Database State
 
-The old development and test data was intentionally deleted as part of the approved clean reset. The new databases remain empty until a snapshot is submitted through the content API or forthcoming CLI. The new baseline is `drizzle/0000_content_snapshots.sql`.
+The old development and test data was intentionally deleted as part of the approved clean reset. A new snapshot can now be submitted through the content API or `graph:data` CLI. The new baseline is `drizzle/0000_content_snapshots.sql`.
 
 ## Active Execution Order
 
-1. Add the deterministic CLI and local/remote confirmation policy.
-2. Prove CLI-to-Cytoscape rendering in Playwright.
-3. Package the Codex Skill.
-4. Remove remaining obsolete documents and run all quality gates.
+1. Prove CLI-to-Cytoscape rendering in Playwright.
+2. Package the Codex Skill.
+3. Remove remaining obsolete documents and run all quality gates.
 
 See the [approved design](superpowers/specs/2026-07-22-skill-driven-graph-data-design.md) and [implementation plan](superpowers/plans/2026-07-22-skill-driven-graph-data-plan.md).

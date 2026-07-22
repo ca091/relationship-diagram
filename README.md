@@ -2,7 +2,7 @@
 
 面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过 Cytoscape 互动图和语义列表浏览人物、阵营与关系。
 
-项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储和受密钥保护的内容 API 已完成；`graph:data` CLI 和仓库内 Codex Skill 正在实施。
+项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储、受密钥保护的内容 API 和 `graph:data` CLI 已完成；仓库内 Codex Skill 与真实浏览器闭环正在实施。
 
 ## 当前能力
 
@@ -26,7 +26,7 @@
 | JSONB 公开 repository | 完成 |
 | 原子快照 CRUD 与有限版本历史 | 完成 |
 | Bearer key 内容 API | 完成 |
-| `graph:data` CLI | 待实施 |
+| `graph:data` CLI | 完成 |
 | 仓库内 Codex Skill | 待实施 |
 | CLI 到真实 Cytoscape 的 E2E 闭环 | 待实施 |
 
@@ -94,7 +94,7 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_te
 pnpm dev
 ```
 
-默认地址为 `http://localhost:3000`。全新数据库的作品目录为空；CLI 完成前可直接调用内容 API 写入完整快照。
+默认地址为 `http://localhost:3000`。全新数据库的作品目录为空，可使用 `graph:data create` 写入首个完整快照。
 
 ## 已提供的公开 API
 
@@ -134,8 +134,21 @@ pnpm dev
 | `pnpm test:e2e` | 运行 Playwright |
 | `pnpm db:generate` | 从 Drizzle Schema 生成迁移 |
 | `pnpm db:migrate` | 应用数据库迁移 |
+| `pnpm graph:data -- <command>` | 校验或管理完整图谱快照 |
 
-`pnpm graph:data` 会在 CLI 实现完成后加入。
+常用 CLI 示例：
+
+```bash
+pnpm graph:data validate --file snapshot.json
+pnpm graph:data list
+pnpm graph:data get --slug three-body --out current.json
+pnpm graph:data create --file snapshot.json
+pnpm graph:data update --slug three-body --file snapshot.json
+pnpm graph:data versions --slug three-body
+pnpm graph:data delete --slug three-body --confirm three-body
+```
+
+CLI 从进程环境和项目 `.env` 读取 `RELATIONSHIP_API_BASE_URL` 与 `RELATIONSHIP_API_KEY`，进程环境优先。只有 `localhost`、`127.0.0.1` 和 `::1` 被视为本地；远程创建/更新必须增加 `--confirm-write`，永久删除在任何环境都必须提供完全一致的 `--confirm <slug>`。
 
 ## 测试策略
 
@@ -164,7 +177,6 @@ docs/superpowers/             已确认设计与实施计划
 
 ## 下一步
 
-1. 实现确定性的 `graph:data` CLI 和本地/远程确认策略。
-2. 验证 CLI 写入能够在真实 Cytoscape 中正确绘制。
-3. 创建仓库内 Codex Skill 并用真实作品验收。
-4. 清理过时设计文档并执行全量质量门禁。
+1. 验证 CLI 写入能够在真实 Cytoscape 中正确绘制。
+2. 创建仓库内 Codex Skill 并用真实作品验收。
+3. 清理过时设计文档并执行全量质量门禁。
