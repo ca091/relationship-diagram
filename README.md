@@ -2,7 +2,7 @@
 
 面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过 Cytoscape 互动图和语义列表浏览人物、阵营与关系。
 
-项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。新的完整快照 Schema 与两表 JSONB 数据库已经完成，受密钥保护的内容 API、`graph:data` CLI 和仓库内 Codex Skill 正在实施。
+项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储和受密钥保护的内容 API 已完成；`graph:data` CLI 和仓库内 Codex Skill 正在实施。
 
 ## 当前能力
 
@@ -23,8 +23,9 @@
 | 管理端、Better Auth、导入/审核/发布 | 已删除 |
 | 完整快照 Schema、来源与证据契约 | 完成 |
 | 两表 JSONB 数据库与干净迁移基线 | 完成 |
-| JSONB 公开 repository | 实施中 |
-| 快照 CRUD API 与有限版本历史 | 待实施 |
+| JSONB 公开 repository | 完成 |
+| 原子快照 CRUD 与有限版本历史 | 完成 |
+| Bearer key 内容 API | 完成 |
 | `graph:data` CLI | 待实施 |
 | 仓库内 Codex Skill | 待实施 |
 | CLI 到真实 Cytoscape 的 E2E 闭环 | 待实施 |
@@ -93,7 +94,7 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_te
 pnpm dev
 ```
 
-默认地址为 `http://localhost:3000`。由于内容 API 和 CLI 尚在实施，全新数据库的作品目录暂时为空。
+默认地址为 `http://localhost:3000`。全新数据库的作品目录为空；CLI 完成前可直接调用内容 API 写入完整快照。
 
 ## 已提供的公开 API
 
@@ -104,7 +105,21 @@ pnpm dev
 | `GET /api/works/:slug/characters/:key` | 同 revision 的人物详情 |
 | `GET /api/works/:slug/relationships/:key` | 同 revision 的关系详情 |
 
-受 Bearer key 保护的 `/api/content/works/**` 写接口尚未完成；在实现前不要依赖该路径。
+## 受保护的内容 API
+
+所有请求必须发送 `Authorization: Bearer <RELATIONSHIP_API_KEY>`，响应禁止缓存且不开放浏览器跨域访问。
+
+| 方法与路径 | 作用 |
+| --- | --- |
+| `GET /api/content/works` | 列出作品及当前版本 |
+| `POST /api/content/works` | 创建作品和 V1 完整快照 |
+| `GET /api/content/works/:id` | 读取当前完整快照与 ETag |
+| `PUT /api/content/works/:id` | 使用精确 `If-Match` 创建下一版本 |
+| `DELETE /api/content/works/:id` | 使用 ETag 与 `X-Confirm-Work-Slug` 永久删除 |
+| `GET /api/content/works/:id/versions` | 列出保留的版本 |
+| `GET /api/content/works/:id/versions/:version` | 读取指定版本 |
+
+更新和删除必须使用读取响应中的强 ETag，例如 `If-Match: "revision-<snapshot-id>"`。默认保留每部作品最新 10 个不可变版本，可通过 `CONTENT_SNAPSHOT_RETENTION` 配置为 2–100。
 
 ## 常用命令
 
@@ -137,8 +152,10 @@ app/
   features/graph/             快照 Schema、公开 Schema、投影与适配器
   pages/                      公开目录与作品图谱
 server/
+  api/content/works/          Bearer key 保护的快照 CRUD API
   api/works/                  公开只读 API
   database/                   Drizzle 客户端与两表 Schema
+  features/content/           原子版本仓储、内容哈希与领域错误
   features/works/             当前快照到公开 DTO 的 repository
 drizzle/                      新的干净迁移基线
 tests/                        单元、集成、Nuxt、性能与 E2E 测试
@@ -147,9 +164,7 @@ docs/superpowers/             已确认设计与实施计划
 
 ## 下一步
 
-1. 将公开 repository 改为读取 `work_snapshots.payload`。
-2. 实现原子快照 repository、保留最近 10 版及永久删除。
-3. 实现受 Bearer key 保护的内容 API。
-4. 实现 `graph:data` CLI。
-5. 验证 CLI 写入能够在真实 Cytoscape 中正确绘制。
-6. 创建仓库内 Codex Skill 并用真实作品验收。
+1. 实现确定性的 `graph:data` CLI 和本地/远程确认策略。
+2. 验证 CLI 写入能够在真实 Cytoscape 中正确绘制。
+3. 创建仓库内 Codex Skill 并用真实作品验收。
+4. 清理过时设计文档并执行全量质量门禁。
