@@ -2,7 +2,7 @@
 
 面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过 Cytoscape 互动图和语义列表浏览人物、阵营与关系。
 
-项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储、受密钥保护的内容 API 和 `graph:data` CLI 已完成；仓库内 Codex Skill 与真实浏览器闭环正在实施。
+项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储、受密钥保护的内容 API、`graph:data` CLI 和真实 Cytoscape 浏览器闭环已完成；仓库内 Codex Skill 正在实施。
 
 ## 当前能力
 
@@ -28,7 +28,7 @@
 | Bearer key 内容 API | 完成 |
 | `graph:data` CLI | 完成 |
 | 仓库内 Codex Skill | 待实施 |
-| CLI 到真实 Cytoscape 的 E2E 闭环 | 待实施 |
+| CLI 到真实 Cytoscape 的 E2E 闭环 | 完成 |
 
 详细进度见 [Development Status](docs/DEVELOPMENT_STATUS.md)。已确认的架构见 [Skill 驱动设计](docs/superpowers/specs/2026-07-22-skill-driven-graph-data-design.md)，执行步骤见 [实施计划](docs/superpowers/plans/2026-07-22-skill-driven-graph-data-plan.md)。
 
@@ -157,6 +157,8 @@ CLI 从进程环境和项目 `.env` 读取 `RELATIONSHIP_API_BASE_URL` 与 `RELA
 - 最终验收运行全量 lint、typecheck、test、build 和 E2E。
 - 数据库测试只允许连接回环地址上的 `relationship_diagram_test`。
 
+桌面 Chromium 闭环已验证：CLI 创建 V1 后真实 Cytoscape 显示 3 人物/2 关系；更新 V2 后显示 4 人物/3 关系且公开 ETag 改变；永久删除后公开页面进入缺失态。该验证同时覆盖无保存坐标时的 CoSE 自动布局。
+
 ## 目录结构
 
 ```text
@@ -177,6 +179,5 @@ docs/superpowers/             已确认设计与实施计划
 
 ## 下一步
 
-1. 验证 CLI 写入能够在真实 Cytoscape 中正确绘制。
-2. 创建仓库内 Codex Skill 并用真实作品验收。
-3. 清理过时设计文档并执行全量质量门禁。
+1. 创建仓库内 Codex Skill 并用真实作品验收。
+2. 清理过时设计文档并执行全量质量门禁。
