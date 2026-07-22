@@ -14,12 +14,8 @@ export default defineNuxtConfig({
     }
   },
 
-  ogImage: { enabled: false },
-
   modules: [
     '@nuxt/eslint',
-    '@nuxt/image',
-    '@nuxtjs/seo',
     '@nuxt/ui'
   ]
 })
