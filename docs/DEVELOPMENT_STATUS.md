@@ -4,39 +4,43 @@ Updated: 2026-07-22
 
 ## Current Milestone
 
-The public relationship graph and the JSON-based linear V1/V2 administration workflow are complete. A single administrator can create a work, preview and atomically commit a bounded target snapshot, validate and publish V1, clone the full published snapshot into V2, inspect server-owned Diff/history, publish V2, and reopen V1 as immutable history. Draft metadata remains private until the publish transaction moves the public pointer.
+The repository is migrating from an administrator-managed publishing workflow to a Skill-driven snapshot workflow. The administrator UI, Better Auth, JSON import, review, and publish services have been removed. Public graph behavior remains the product core.
+
+The private `WorkSnapshotInput` contract is complete and validated by focused tests. PostgreSQL has been reset to a clean baseline containing only `works` and `work_snapshots`; both development and test databases have applied the new migration successfully.
 
 ## Capability Matrix
 
-| Area | Status | Delivered |
+| Area | Status | Evidence |
 | --- | --- | --- |
-| Public catalogue and graph | Complete | Published snapshots, spoiler-safe projection, entity details, ETags, semantic list, responsive graph |
-| Graph contract and rendering | Complete | `WorkGraphDTO` v2, faction/free saved layouts, lazy Cytoscape loading, failure recovery |
-| Engineering quality gates | Complete | ESLint, typecheck, Vitest, production build, PostgreSQL-backed Playwright CI |
-| Administrator foundation | Complete | Better Auth, disabled public sign-up, single-admin bootstrap, session role, server guard |
-| Login protection | Complete | Trusted-proxy-aware IP handling, HMAC rate-limit keys, atomic fixed-window buckets, responsive login page |
-| Revision and JSON import services | Complete | Bounded parsing, normalization, SHA-256 preview, optimistic commit, structured validation, atomic publish |
-| Linear V1/V2 lifecycle | Complete | Full snapshot clone, one active revision, immutable history, server Diff, atomic public pointer |
-| Admin JSON workspace | Complete | Catalogue, creation, import preview, publish checklist, version ledger, read-only history |
-| Focused form/layout editors | Planned | Per-entity forms, evidence editor, visual dual-layout editor, dirty-navigation protection |
-| AI content pipeline | Not started | Must reuse the delivered draft, validation, evidence, and publish services |
+| Public catalogue and graph | Complete before repository migration | Spoiler projection, details, ETags, semantic list, responsive Cytoscape |
+| Legacy admin/auth workflow | Removed | Runtime, tests, scripts, and dependencies deleted |
+| Snapshot contract | Complete | Stable keys, references, sources, evidence, URL/text safety, byte/depth limits |
+| JSONB database baseline | Complete | Two tables, immutable version rows, current pointer, cascade deletion |
+| Public JSONB repository | In progress | Existing normalized-table repository must be replaced |
+| Atomic content operations | Pending | Create, no-op hash, replace, retention, history, permanent delete |
+| Protected content API | Pending | Bearer key, bounded body, exact ETag and delete confirmation |
+| `graph:data` CLI | Pending | Local/remote policy and deterministic CRUD client |
+| Repository Codex Skill | Pending | Online research, source evidence, stable-key updates |
+| Browser closure | Pending | CLI create/update/delete through a real Cytoscape instance |
 
-## Verification Baseline
+## Verification Evidence
 
-The current local `main` baseline passes:
+- Legacy removal slice: ESLint passed; 5 public test files and 73 tests passed; Nuxt typecheck passed.
+- Snapshot contract slice: 14 contract tests passed; 40 related graph tests passed.
+- Database slice: migration applied to both loopback databases; `content-schema.test.ts` passed 2/2.
 
-- `pnpm lint`
-- `pnpm typecheck`
-- `pnpm test` — 28 files, 190 tests
-- `pnpm build`
-- `pnpm test:e2e` — 10 passed, 2 skipped (the database-mutating V1→V2 scenario runs once on desktop)
+## Current Database State
 
-## Next Iteration
+The old development and test data was intentionally deleted as part of the approved clean reset. The new databases are empty until the content API and CLI are implemented. The new baseline is `drizzle/0000_content_snapshots.sql`.
 
-Implement the focused editor slice in the [Multi-Version Content Closure plan](superpowers/plans/2026-07-21-multiversion-content-closure-plan.md): work metadata, faction, character, relationship, source/evidence and dual-layout editors with `contentVersion` protection. The existing JSON workflow remains the authoritative bulk-edit and recovery path.
+## Active Execution Order
 
-## Known Follow-ups
+1. Reconnect the public repository to JSONB snapshots.
+2. Add atomic content repository operations.
+3. Add protected content HTTP routes.
+4. Add the deterministic CLI.
+5. Prove CLI-to-Cytoscape rendering in Playwright.
+6. Package the Codex Skill.
+7. Remove remaining obsolete documents and run all quality gates.
 
-- Rate-limit cleanup currently runs on each sign-in attempt; this is acceptable for one administrator but can move to scheduled or sampled maintenance if protected endpoints expand.
-- Public graph responses allow 60-second client caching; clients already use revision ETags, but administrative smoke checks should wait for publish completion before asserting the new version.
-- The current workspace edits complete JSON snapshots; granular forms and drag-to-position layout editing are the main remaining non-AI product gap.
+See the [approved design](superpowers/specs/2026-07-22-skill-driven-graph-data-design.md) and [implementation plan](superpowers/plans/2026-07-22-skill-driven-graph-data-plan.md).
