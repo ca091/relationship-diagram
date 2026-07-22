@@ -2,7 +2,7 @@
 
 面向电视剧和小说的公开人物关系图谱：按观看集数或阅读章节控制剧透范围，并通过 Cytoscape 互动图和语义列表浏览人物、阵营与关系。
 
-项目正在切换为 **AI Skill 驱动的数据生产架构**。旧的管理员登录、JSON 导入、审核和发布工作流已经删除；公开图谱保持可用。完整快照 Schema、两表 JSONB 数据库、原子版本仓储、受密钥保护的内容 API、`graph:data` CLI 和真实 Cytoscape 浏览器闭环已完成；仓库内 Codex Skill 正在实施。
+项目采用 **AI Skill 驱动的数据生产架构**：仓库内 Codex Skill 负责联网研究和生成完整领域快照，`graph:data` CLI 负责确定性校验与写入，应用负责版本化保存、公开投影和 Cytoscape 绘制。
 
 ## 当前能力
 
@@ -20,14 +20,13 @@
 | 领域 | 状态 |
 | --- | --- |
 | 公开目录、防剧透投影与 Cytoscape | 完成 |
-| 管理端、Better Auth、导入/审核/发布 | 已删除 |
 | 完整快照 Schema、来源与证据契约 | 完成 |
 | 两表 JSONB 数据库与干净迁移基线 | 完成 |
 | JSONB 公开 repository | 完成 |
 | 原子快照 CRUD 与有限版本历史 | 完成 |
 | Bearer key 内容 API | 完成 |
 | `graph:data` CLI | 完成 |
-| 仓库内 Codex Skill | 待实施 |
+| 仓库内 Codex Skill | 完成 |
 | CLI 到真实 Cytoscape 的 E2E 闭环 | 完成 |
 
 详细进度见 [Development Status](docs/DEVELOPMENT_STATUS.md)。已确认的架构见 [Skill 驱动设计](docs/superpowers/specs/2026-07-22-skill-driven-graph-data-design.md)，执行步骤见 [实施计划](docs/superpowers/plans/2026-07-22-skill-driven-graph-data-plan.md)。
@@ -86,7 +85,7 @@ pnpm db:migrate
 DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm db:migrate
 ```
 
-开发库和测试库都绑定在回环地址。当前数据库已经采用新的干净基线，不兼容旧 admin/revision 表结构。
+开发库和测试库都绑定在回环地址。当前数据库采用只含 `works` 与 `work_snapshots` 的干净基线。
 
 ### 启动应用
 
@@ -95,6 +94,19 @@ pnpm dev
 ```
 
 默认地址为 `http://localhost:3000`。全新数据库的作品目录为空，可使用 `graph:data create` 写入首个完整快照。
+
+## 使用 AI Skill 生产内容
+
+仓库内 Skill 位于 [`.agents/skills/work-graph-data/SKILL.md`](.agents/skills/work-graph-data/SKILL.md)。在 Codex 中提出“研究并创建/更新某部作品的关系图”等请求时，应使用该 Skill：它会先确认具体作品或改编版本，联网整理来源与证据，在系统临时目录生成完整 `WorkSnapshotInput`，通过 CLI 校验和写入，再验证公开 `WorkGraphDTO` 与 Cytoscape 渲染。
+
+创建前先启动本地应用并配置 `.env`：
+
+```env
+RELATIONSHIP_API_BASE_URL=http://localhost:3000
+RELATIONSHIP_API_KEY=replace-with-a-high-entropy-secret
+```
+
+更新会先读取当前完整快照并保留稳定 key。远程创建/更新必须在展示目标和摘要后明确确认，并由 CLI 增加 `--confirm-write`；永久删除在任何环境都要求完全一致的 `--confirm <slug>`。中间快照不会提交到仓库，成功后清理，失败时保留临时路径用于诊断。
 
 ## 已提供的公开 API
 
@@ -157,7 +169,9 @@ CLI 从进程环境和项目 `.env` 读取 `RELATIONSHIP_API_BASE_URL` 与 `RELA
 - 最终验收运行全量 lint、typecheck、test、build 和 E2E。
 - 数据库测试只允许连接回环地址上的 `relationship_diagram_test`。
 
-桌面 Chromium 闭环已验证：CLI 创建 V1 后真实 Cytoscape 显示 3 人物/2 关系；更新 V2 后显示 4 人物/3 关系且公开 ETag 改变；永久删除后公开页面进入缺失态。该验证同时覆盖无保存坐标时的 CoSE 自动布局。
+自动化桌面 Chromium 闭环已验证：CLI 创建 V1 后真实 Cytoscape 显示 3 人物/2 关系；更新 V2 后显示 4 人物/3 关系且公开 ETag 改变；永久删除后公开页面进入缺失态。
+
+Skill 真实验收使用 Jane Austen 1813 年小说 *Pride and Prejudice*：联网研究生成 5 个分组、8 个人物、10 条关系、4 个来源和 18 条证据；CLI 创建 V1 后公开 DTO 通过 Schema，未泄漏来源/证据，Cytoscape 实际绘制 8 节点/10 边且无保存坐标时完成 CoSE 自动布局。该 V1 保留在本地开发库，可访问 `/works/pride-and-prejudice` 查看。
 
 ## 目录结构
 
@@ -173,11 +187,13 @@ server/
   features/content/           原子版本仓储、内容哈希与领域错误
   features/works/             当前快照到公开 DTO 的 repository
 drizzle/                      新的干净迁移基线
+.agents/skills/work-graph-data/ 作品研究与完整快照生成 Skill
 tests/                        单元、集成、Nuxt、性能与 E2E 测试
 docs/superpowers/             已确认设计与实施计划
 ```
 
-## 下一步
+## 当前维护重点
 
-1. 创建仓库内 Codex Skill 并用真实作品验收。
-2. 清理过时设计文档并执行全量质量门禁。
+- 扩充真实作品内容时始终通过 Skill 与 CLI，不直接写数据库。
+- 变更快照契约、公开投影或 Cytoscape 适配层时同步更新 Skill 参考资料和闭环测试。
+- 日常使用增量 lint/typecheck/test；发布前执行全量质量门禁。
