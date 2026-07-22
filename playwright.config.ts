@@ -29,9 +29,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
-      BETTER_AUTH_SECRET: 'e2e-only-better-auth-secret-at-least-32-characters',
-      BETTER_AUTH_URL: baseURL,
-      AUTH_TRUST_X_FORWARDED_FOR: 'false',
+      RELATIONSHIP_API_KEY: 'e2e-only-content-key-at-least-32-characters',
       NUXT_DEVTOOLS_ENABLED: 'false'
     }
   },

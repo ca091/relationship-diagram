@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type cytoscape from 'cytoscape'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
   toCytoscapeElements,
@@ -24,6 +24,8 @@ const emit = defineEmits<{
 const graphContainer = ref<HTMLElement>()
 const isLoading = ref(false)
 const loadFailed = ref(false)
+const nodeCount = ref(0)
+const edgeCount = ref(0)
 let graphCore: cytoscape.Core | undefined
 let disposed = false
 let syncingSelection = false
@@ -164,6 +166,11 @@ const collectionForStableKey = (core: cytoscape.Core, stableKey: string) => {
   return core.getElementById(`relationship:${stableKey}`)
 }
 
+const syncRenderDiagnostics = (core: cytoscape.Core) => {
+  nodeCount.value = core.nodes('.character').length
+  edgeCount.value = core.edges('.relationship').length
+}
+
 const syncSelection = (stableKey = props.selectedKey) => {
   const core = graphCore
   if (!core) return
@@ -220,6 +227,7 @@ const replaceElements = () => {
     core.remove(core.elements())
     core.add(elements)
   })
+  syncRenderDiagnostics(core)
   syncSelection()
 }
 
@@ -251,6 +259,7 @@ const initializeGraph = async () => {
     initializedCore.on(interactionEvents, interactionSelector, handleInteraction)
     interactionsBound = true
     graphCore = initializedCore
+    syncRenderDiagnostics(initializedCore)
     syncSelection()
   } catch (error) {
     if (graphCore === initializedCore) graphCore = undefined
@@ -273,7 +282,9 @@ const initializeGraph = async () => {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  // Nuxt's .client wrapper swaps its hydration placeholder after mounted.
+  await nextTick()
   void initializeGraph()
 })
 
@@ -304,6 +315,8 @@ onBeforeUnmount(() => {
   core.off(interactionEvents, interactionSelector, handleInteraction)
   core.destroy()
   graphCore = undefined
+  nodeCount.value = 0
+  edgeCount.value = 0
 })
 </script>
 
@@ -317,6 +330,8 @@ onBeforeUnmount(() => {
       tabindex="0"
       aria-label="人物关系图。选择人物或关系以查看详情。"
       :aria-busy="isLoading || undefined"
+      :data-node-count="nodeCount"
+      :data-edge-count="edgeCount"
     />
     <div
       v-if="loadFailed"

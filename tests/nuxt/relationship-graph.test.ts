@@ -147,6 +147,20 @@ class FakeCore {
     return new FakeCollection(this.graphElements)
   }
 
+  nodes(selector?: string) {
+    return new FakeCollection(this.graphElements.filter((element) => {
+      if (element.data('kind') !== 'character') return false
+      return selector === undefined || selector === '.character'
+    }))
+  }
+
+  edges(selector?: string) {
+    return new FakeCollection(this.graphElements.filter((element) => {
+      if (element.data('kind') !== 'relationship') return false
+      return selector === undefined || selector === '.relationship'
+    }))
+  }
+
   getElementById(id: string) {
     return new FakeCollection(this.graphElements.filter(element => element.data('id') === id))
   }
@@ -279,7 +293,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph, layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
 
     expect(cytoscapeFactory).toHaveBeenCalledTimes(1)
     expect(cytoscapeFactory).toHaveBeenCalledWith(expect.objectContaining({
@@ -297,6 +311,9 @@ describe('RelationshipGraph', () => {
       'relationship:aria:friend:borin',
       'relationship:aria:enemy:cato'
     ])
+    await flushPromises()
+    expect(wrapper.get('[data-relationship-graph]').attributes('data-node-count')).toBe('3')
+    expect(wrapper.get('[data-relationship-graph]').attributes('data-edge-count')).toBe('2')
 
     wrapper.unmount()
   })
@@ -314,7 +331,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph, layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
 
     expect(cytoscapeFactory).toHaveBeenCalledWith(expect.objectContaining({
       layout: expect.objectContaining({ name: 'cose', animate: false, randomize: false })
@@ -327,7 +344,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction', selectedKey: 'aria' }
     })
-    await nextTick()
+    await flushPromises()
     expect(latestCore.element('character:aria')?.selected).toBe(true)
 
     await wrapper.setProps({ graph: progressGraph(2) })
@@ -351,7 +368,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: graphWithoutFreePositions(1), layoutMode: 'free' }
     })
-    await nextTick()
+    await flushPromises()
     latestCore.setPosition('character:aria', { x: 120, y: 90 })
 
     await wrapper.setProps({ graph: graphWithoutFreePositions(2) })
@@ -376,7 +393,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: progressGraph(1), layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
     latestCore.setPosition('character:aria', { x: 55, y: 77 })
 
     await wrapper.setProps({ graph: progressGraph(2) })
@@ -395,7 +412,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: factionOnlyGraph, layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
 
     await wrapper.setProps({ layoutMode: 'free' })
     expect(latestCore.layout).toHaveBeenCalledTimes(1)
@@ -417,7 +434,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
 
     await wrapper.setProps({ layoutMode: 'free' })
 
@@ -435,7 +452,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction' }
     })
-    await nextTick()
+    await flushPromises()
 
     latestCore.trigger('tap', 'character:aria')
     latestCore.trigger('select', 'relationship:aria:friend:borin')
@@ -452,7 +469,7 @@ describe('RelationshipGraph', () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction', selectedKey: 'aria' }
     })
-    await nextTick()
+    await flushPromises()
 
     expect(latestCore.dispatchedEvents).toContain('select:character:aria')
     expect(wrapper.emitted('select-character')).toBeUndefined()
