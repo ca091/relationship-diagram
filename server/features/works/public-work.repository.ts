@@ -1,16 +1,9 @@
 import { and, asc, eq } from 'drizzle-orm'
 
-import { workGraphSchema, type WorkGraphDTO } from '../../../app/features/graph/graph.schema'
+import type { WorkGraphDTO } from '../../../app/features/graph/graph.schema'
 import { getDatabase, type Database } from '../../database/client'
-import {
-  characters,
-  factions,
-  graphLayouts,
-  relationships,
-  workRevisions,
-  works,
-  type GraphPositions
-} from '../../database/schema'
+import { workSnapshots, works } from '../../database/schema'
+import { toWorkGraphDTO } from './work-graph.mapper'
 
 export interface PublishedWorkSummaryDTO {
   readonly id: string
@@ -24,6 +17,11 @@ export interface PublishedWorkSummaryDTO {
   }
 }
 
+const currentSnapshotJoin = and(
+  eq(workSnapshots.id, works.currentSnapshotId),
+  eq(workSnapshots.workId, works.id)
+)
+
 export function createPublicWorkRepository(db: Database) {
   async function listPublishedWorks(): Promise<readonly PublishedWorkSummaryDTO[]> {
     const rows = await db
@@ -33,15 +31,11 @@ export function createPublicWorkRepository(db: Database) {
         title: works.title,
         unitType: works.unitType,
         totalUnits: works.totalUnits,
-        revisionId: workRevisions.id,
-        revisionVersion: workRevisions.version
+        snapshotId: workSnapshots.id,
+        snapshotVersion: workSnapshots.version
       })
       .from(works)
-      .innerJoin(workRevisions, and(
-        eq(workRevisions.id, works.currentPublishedRevisionId),
-        eq(workRevisions.workId, works.id),
-        eq(workRevisions.status, 'published')
-      ))
+      .innerJoin(workSnapshots, currentSnapshotJoin)
       .orderBy(asc(works.title), asc(works.slug))
 
     return rows.map(row => ({
@@ -50,99 +44,26 @@ export function createPublicWorkRepository(db: Database) {
       title: row.title,
       unitType: row.unitType,
       totalUnits: row.totalUnits,
-      revision: {
-        id: row.revisionId,
-        version: row.revisionVersion
-      }
+      revision: { id: row.snapshotId, version: row.snapshotVersion }
     }))
   }
 
   async function getPublishedGraphBySlug(slug: string): Promise<WorkGraphDTO | null> {
-    const [snapshot] = await db
+    const [row] = await db
       .select({
         workId: works.id,
-        slug: works.slug,
-        title: works.title,
-        unitType: works.unitType,
-        totalUnits: works.totalUnits,
-        revisionId: workRevisions.id,
-        revisionVersion: workRevisions.version
+        snapshotId: workSnapshots.id,
+        snapshotVersion: workSnapshots.version,
+        payload: workSnapshots.payload
       })
       .from(works)
-      .innerJoin(workRevisions, and(
-        eq(workRevisions.id, works.currentPublishedRevisionId),
-        eq(workRevisions.workId, works.id),
-        eq(workRevisions.status, 'published')
-      ))
+      .innerJoin(workSnapshots, currentSnapshotJoin)
       .where(eq(works.slug, slug))
       .limit(1)
 
-    if (!snapshot) return null
-
-    const [factionRows, characterRows, relationshipRows, layoutRows] = await Promise.all([
-      db.select().from(factions)
-        .where(eq(factions.revisionId, snapshot.revisionId))
-        .orderBy(asc(factions.sortOrder), asc(factions.stableKey)),
-      db.select().from(characters)
-        .where(eq(characters.revisionId, snapshot.revisionId))
-        .orderBy(asc(characters.sortOrder), asc(characters.stableKey)),
-      db.select().from(relationships)
-        .where(eq(relationships.revisionId, snapshot.revisionId))
-        .orderBy(asc(relationships.sortOrder), asc(relationships.stableKey)),
-      db.select().from(graphLayouts)
-        .where(eq(graphLayouts.revisionId, snapshot.revisionId))
-    ])
-
-    const mappedLayouts = Object.fromEntries(layoutRows.map(row => [
-      row.mode,
-      { positions: row.positions }
-    ])) as Partial<Record<'faction' | 'free', { positions: GraphPositions }>>
-
-    return workGraphSchema.parse({
-      schemaVersion: 2,
-      work: {
-        id: snapshot.workId,
-        slug: snapshot.slug,
-        title: snapshot.title,
-        unitType: snapshot.unitType,
-        totalUnits: snapshot.totalUnits
-      },
-      revision: {
-        id: snapshot.revisionId,
-        version: snapshot.revisionVersion
-      },
-      factions: factionRows.map(row => ({
-        key: row.stableKey,
-        name: row.name,
-        ...(row.description === null ? {} : { description: row.description }),
-        order: row.sortOrder
-      })),
-      characters: characterRows.map(row => ({
-        key: row.stableKey,
-        name: row.name,
-        aliases: row.aliases,
-        summary: row.summary,
-        ...(row.avatarUrl === null ? {} : { avatarUrl: row.avatarUrl }),
-        ...(row.factionKey === null ? {} : { factionKey: row.factionKey }),
-        importance: row.importance,
-        introducedAt: row.introducedAt,
-        revealedAt: row.revealedAt
-      })),
-      relationships: relationshipRows.map(row => ({
-        key: row.stableKey,
-        sourceKey: row.sourceKey,
-        targetKey: row.targetKey,
-        type: row.type,
-        label: row.label,
-        directed: row.directed,
-        strength: row.strength,
-        activeFrom: row.activeFrom,
-        ...(row.activeTo === null ? {} : { activeTo: row.activeTo }),
-        revealedAt: row.revealedAt,
-        ...(row.summary === null ? {} : { summary: row.summary })
-      })),
-      layouts: mappedLayouts
-    })
+    return row
+      ? toWorkGraphDTO(row.workId, row.snapshotId, row.snapshotVersion, row.payload)
+      : null
   }
 
   return { getPublishedGraphBySlug, listPublishedWorks }
