@@ -1,6 +1,6 @@
 # Multi-Version Content Closure Implementation Plan
 
-**Status:** Approved design; ready for inline execution on the current branch.
+**Status:** V1/V2 JSON workflow delivered; focused form and visual-layout editors remain.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement this plan task-by-task. Do not create a worktree for this repository; execute on the current local branch. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -15,6 +15,14 @@
 **Design:** `docs/superpowers/specs/2026-07-21-admin-content-operations-design.md`
 
 **Detailed references:** `2026-07-21-revision-import-plan.md` and `2026-07-21-admin-workspace-plan.md`. This plan supersedes their backend-first execution order.
+
+## Implementation progress — 2026-07-22
+
+- Complete: Slice 1 V1 create/import/validate/review/publish browser workflow.
+- Complete: Slice 3 full-snapshot V2 clone, metadata isolation, history, server Diff, immutable V1 and atomic V2 public switch.
+- Complete: migration, authorization, optimistic/base conflict handling, rollback coverage and desktop V1→V2 E2E.
+- Remaining: Slice 2 per-resource form/evidence editors, visual dual-layout editor and dirty-navigation guard.
+- Remaining: Slice 4 final operational rehearsal and AI-only follow-up documentation.
 
 ## Verification cadence
 
