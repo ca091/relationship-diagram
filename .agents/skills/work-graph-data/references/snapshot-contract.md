@@ -1,0 +1,35 @@
+# WorkSnapshotInput Contract
+
+Use `.agents/skills/work-graph-data/assets/example-snapshot.json` as a structural example and `app/features/graph/work-snapshot.schema.ts` as the executable authority. The CLI normalizes a missing `layouts` value to `{}`.
+
+## Top-level fields
+
+| Field | Rules |
+| --- | --- |
+| `schemaVersion` | Must be `1`. |
+| `work` | Slug, title, `unitType` (`episode` or `chapter`), positive `totalUnits`; optional original title, description, year, cover URL. |
+| `factions` | Stable key, name, optional description, integer display order. Empty is valid. |
+| `characters` | Stable key, name, aliases, summary, optional faction/avatar, importance 1–3, introduction and reveal units. |
+| `relationships` | Stable key and valid endpoints; type, label, direction, strength 1–3, active/reveal units, optional summary. |
+| `sources` | Stable key, HTTP(S) URL without credentials, title, offset-aware retrieval timestamp, optional short excerpt. |
+| `evidence` | Links a source key to an existing character or relationship key. |
+| `layouts` | Optional `faction`/`free` maps from character key to finite `{x, y}`. Prefer `{}` unless coordinates are known. |
+
+Relationship types are `family`, `romance`, `friend`, `enemy`, `mentor`, `loyalty`, `control`, and `other`. All unit values must be positive and at most `work.totalUnits`; `activeTo` cannot precede `activeFrom`.
+
+## Stable key policy
+
+Keys use lowercase ASCII letters/numbers separated by `-`, `_`, or `:`. Choose semantic keys once:
+
+- character: `elizabeth-bennet`
+- faction: `bennet-family`
+- relationship: `elizabeth-bennet:romance:fitzwilliam-darcy`
+- source: `source-project-gutenberg`
+
+For an update, read the current full snapshot first and retain every existing key for the same entity. A display-name, alias, source-title, or relationship-label change does not justify a new key. For a new undirected relationship, order endpoint keys lexically before constructing its key; existing keys always win over this convention.
+
+## Completeness and privacy
+
+An update replaces the entire stored snapshot. Preserve unaffected entities, sources, evidence, layouts, and meaningful array order. Every included character and relationship should have at least one defensible evidence link. Sources and evidence remain in private content responses and are intentionally omitted from the public `WorkGraphDTO`.
+
+Do not include server-owned IDs, snapshot version, ETag, content hash, timestamps other than `retrievedAt`, or Cytoscape-specific data.
