@@ -1,15 +1,14 @@
-import type { WorkGraphDTO } from '../../app/features/graph/graph.schema'
+import { workGraphSchema } from '../../app/features/graph/graph.schema'
+import { workSnapshotInputSchema } from '../../app/features/graph/work-snapshot.schema'
 
-export const fictionalWork = {
-  schemaVersion: 2,
+export const fictionalSnapshot = workSnapshotInputSchema.parse({
+  schemaVersion: 1,
   work: {
-    id: 'work-the-signal',
     slug: 'the-signal',
     title: 'The Signal',
     unitType: 'episode',
     totalUnits: 4
   },
-  revision: { id: 'revision-1', version: 1 },
   factions: [
     { key: 'wardens', name: 'Wardens', description: 'Keepers of the city gates.', order: 1 },
     { key: 'freefolk', name: 'Freefolk', description: 'Independent travelers.', order: 2 }
@@ -70,6 +69,19 @@ export const fictionalWork = {
       revealedAt: 3
     }
   ],
+  sources: [
+    {
+      key: 'source-archive',
+      url: 'https://example.test/signal-archive',
+      title: 'The Signal archive',
+      retrievedAt: '2026-07-22T00:00:00.000Z',
+      excerpt: 'Aria follows the signal and begins working with Borin.'
+    }
+  ],
+  evidence: [
+    { targetKind: 'character', targetKey: 'aria', sourceKey: 'source-archive' },
+    { targetKind: 'relationship', targetKey: 'aria:friend:borin', sourceKey: 'source-archive' }
+  ],
   layouts: {
     faction: {
       positions: {
@@ -86,4 +98,17 @@ export const fictionalWork = {
       }
     }
   }
-} satisfies WorkGraphDTO
+})
+
+export const fictionalWork = workGraphSchema.parse({
+  schemaVersion: 2,
+  work: {
+    id: 'work-the-signal',
+    ...fictionalSnapshot.work
+  },
+  revision: { id: 'revision-1', version: 1 },
+  factions: fictionalSnapshot.factions,
+  characters: fictionalSnapshot.characters,
+  relationships: fictionalSnapshot.relationships,
+  layouts: fictionalSnapshot.layouts
+})
