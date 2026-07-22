@@ -5,36 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1784526181210,
-      "tag": "0000_bright_krista_starr",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1784616944257,
-      "tag": "0001_dazzling_morlocks",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1784620141884,
-      "tag": "0002_brown_frightful_four",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1784626443553,
-      "tag": "0003_fluffy_ezekiel_stane",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1784629836215,
-      "tag": "0004_colorful_sue_storm",
+      "when": 1784691613976,
+      "tag": "0000_content_snapshots",
       "breakpoints": true
     }
   ]
