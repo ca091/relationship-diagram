@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "work": {
+    "slug": "the-signal",
+    "title": "The Signal",
+    "description": "A scout follows a mysterious signal beyond the city gates.",
+    "unitType": "episode",
+    "totalUnits": 4
+  },
+  "factions": [
+    {
+      "key": "wardens",
+      "name": "Wardens",
+      "description": "Keepers of the city gates.",
+      "order": 1
+    },
+    {
+      "key": "freefolk",
+      "name": "Freefolk",
+      "description": "Independent travelers.",
+      "order": 2
+    }
+  ],
+  "characters": [
+    {
+      "key": "aria",
+      "name": "Aria Venn",
+      "aliases": ["The Scout"],
+      "summary": "A Warden scout following a strange signal.",
+      "factionKey": "wardens",
+      "importance": 3,
+      "introducedAt": 1,
+      "revealedAt": 1
+    },
+    {
+      "key": "borin",
+      "name": "Borin Hale",
+      "aliases": [],
+      "summary": "A Freefolk guide who aids Aria.",
+      "factionKey": "freefolk",
+      "importance": 2,
+      "introducedAt": 2,
+      "revealedAt": 2
+    },
+    {
+      "key": "cato",
+      "name": "Cato Rusk",
+      "aliases": ["The Voice"],
+      "summary": "The person behind the signal.",
+      "importance": 3,
+      "introducedAt": 3,
+      "revealedAt": 3
+    }
+  ],
+  "relationships": [
+    {
+      "key": "aria:friend:borin",
+      "sourceKey": "aria",
+      "targetKey": "borin",
+      "type": "friend",
+      "label": "Trusted allies",
+      "directed": false,
+      "strength": 2,
+      "activeFrom": 2,
+      "revealedAt": 2
+    },
+    {
+      "key": "aria:enemy:cato",
+      "sourceKey": "aria",
+      "targetKey": "cato",
+      "type": "enemy",
+      "label": "Former adversaries",
+      "directed": true,
+      "strength": 3,
+      "activeFrom": 3,
+      "activeTo": 3,
+      "revealedAt": 3
+    }
+  ],
+  "sources": [
+    {
+      "key": "source-archive",
+      "url": "https://example.test/signal-archive",
+      "title": "The Signal archive",
+      "retrievedAt": "2026-07-22T00:00:00.000Z",
+      "excerpt": "Aria follows the signal and begins working with Borin."
+    },
+    {
+      "key": "source-guide",
+      "url": "https://example.test/signal-guide",
+      "title": "The Signal episode guide",
+      "retrievedAt": "2026-07-22T00:00:00.000Z",
+      "excerpt": "Cato is revealed as the person behind the transmission."
+    }
+  ],
+  "evidence": [
+    {
+      "targetKind": "relationship",
+      "targetKey": "aria:friend:borin",
+      "sourceKey": "source-archive"
+    },
+    {
+      "targetKind": "relationship",
+      "targetKey": "aria:enemy:cato",
+      "sourceKey": "source-guide"
+    }
+  ],
+  "layouts": {}
+}

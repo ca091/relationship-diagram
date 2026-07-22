@@ -9,6 +9,7 @@
     "db:migrate": "drizzle-kit migrate",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
+    "graph:data": "tsx scripts/graph-data.ts",
     "lint": "eslint .",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
