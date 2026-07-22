@@ -18,8 +18,6 @@ import {
 
 import type { RelationshipType } from '../../app/features/graph/graph.schema'
 
-export * from './auth-schema'
-
 export const unitTypeEnum = pgEnum('unit_type', ['episode', 'chapter'])
 export const revisionStatusEnum = pgEnum('revision_status', [
   'draft',
@@ -208,16 +206,6 @@ export const evidenceLinks = pgTable('evidence_links', {
     .on(table.revisionId, table.targetKind, table.targetKey)
 ])
 
-export const rateLimitBuckets = pgTable('rate_limit_buckets', {
-  bucketKey: varchar('bucket_key', { length: 255 }).notNull(),
-  windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
-  requestCount: integer('request_count').notNull()
-}, table => [
-  index('rate_limit_buckets_window_start_idx').on(table.windowStart),
-  unique('rate_limit_buckets_key_window_unique').on(table.bucketKey, table.windowStart),
-  check('rate_limit_buckets_request_count_positive', sql`${table.requestCount} > 0`)
-])
-
 export type WorkRow = typeof works.$inferSelect
 export type WorkRevisionRow = typeof workRevisions.$inferSelect
 export type FactionRow = typeof factions.$inferSelect
@@ -226,4 +214,3 @@ export type RelationshipRow = typeof relationships.$inferSelect
 export type GraphLayoutRow = typeof graphLayouts.$inferSelect
 export type SourceRow = typeof sources.$inferSelect
 export type EvidenceLinkRow = typeof evidenceLinks.$inferSelect
-export type RateLimitBucketRow = typeof rateLimitBuckets.$inferSelect
