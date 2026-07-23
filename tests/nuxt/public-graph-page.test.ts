@@ -1,4 +1,4 @@
-import { mockComponent, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
+import { mockComponent, mockNuxtImport, mountSuspended, registerEndpoint } from '@nuxt/test-utils/runtime'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, reactive, ref, type Component } from 'vue'
 import { createError, getRequestURL } from 'h3'
@@ -8,6 +8,9 @@ import { useGraphViewState } from '../../app/composables/useGraphViewState'
 import CataloguePage from '../../app/pages/index.vue'
 import WorkPage from '../../app/pages/works/[slug].vue'
 import { fictionalWork } from '../fixtures/fictional-work'
+
+const navigateToMock = vi.hoisted(() => vi.fn())
+mockNuxtImport('navigateTo', () => navigateToMock)
 
 const relationshipGraphFit = vi.fn()
 const relationshipGraphCenterOn = vi.fn(() => true)
@@ -48,6 +51,7 @@ const trackedMountSuspended = async (
 
 beforeEach(() => {
   window.localStorage.clear()
+  navigateToMock.mockReset()
   relationshipGraphFit.mockReset()
   relationshipGraphCenterOn.mockReset()
   relationshipGraphCenterOn.mockReturnValue(true)
@@ -439,6 +443,12 @@ describe('useGraphViewState', () => {
 })
 
 describe('public work graph page', () => {
+  const LinkButtonStub = defineComponent({
+    inheritAttrs: false,
+    props: ['to'],
+    emits: ['click'],
+    template: '<a :href="to" v-bind="$attrs" @click.prevent="$emit(\'click\', $event)"><slot /></a>'
+  })
   const quietStubs = {
     USlideover: defineComponent({
       name: 'USlideover',
@@ -491,6 +501,25 @@ describe('public work graph page', () => {
     }
   })
 
+  it('aligns the back control with the toolbar and navigates on click', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=2',
+        global: { stubs: { ...quietStubs, UButton: LinkButtonStub } }
+      })
+
+      expect(wrapper.get('[data-workspace-rail]').classes()).toContain('items-center')
+      expect(wrapper.get('[data-workspace-back-slot]').classes()).toEqual(expect.arrayContaining([
+        'pointer-events-auto', 'flex', 'items-center'
+      ]))
+      await wrapper.get('[data-workspace-back]').trigger('click')
+      expect(navigateToMock).toHaveBeenCalledWith('/')
+    } finally {
+      unregister()
+    }
+  })
+
   it('routes graph state and controls through the unified control deck', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
@@ -510,6 +539,8 @@ describe('public work graph page', () => {
         characterCount: 2,
         relationshipCount: 1
       })
+      expect(wrapper.get('[data-workspace-rail]').classes()).toContain('absolute')
+      expect(wrapper.get('[data-workspace-canvas]').classes()).toContain('absolute')
 
       deck.vm.$emit('update:display-mode', 'list')
       deck.vm.$emit('update:layout-mode', 'faction')
@@ -518,6 +549,17 @@ describe('public work graph page', () => {
       expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
       expect(deck.props('displayMode')).toBe('list')
       expect(deck.props('layoutMode')).toBe('faction')
+      expect(wrapper.get('[data-workspace]').classes()).toEqual(expect.arrayContaining([
+        'grid', 'grid-rows-[auto_minmax(0,1fr)]'
+      ]))
+      expect(wrapper.get('[data-workspace-rail]').classes()).toEqual(expect.arrayContaining([
+        'relative', 'pb-2'
+      ]))
+      expect(wrapper.get('[data-workspace-rail]').classes()).not.toContain('absolute')
+      expect(wrapper.get('[data-workspace-canvas]').classes()).toEqual(expect.arrayContaining([
+        'relative', 'min-h-0'
+      ]))
+      expect(wrapper.get('[data-workspace-canvas]').classes()).not.toContain('absolute')
     } finally {
       unregister()
     }
@@ -948,6 +990,7 @@ describe('public catalogue page', () => {
       expect(wrapper.text()).toContain('The Signal')
       expect(wrapper.text()).toContain('纸城')
       expect(wrapper.text()).not.toMatch(/封面|年份/)
+      expect(wrapper.findComponent({ name: 'UFormField' }).props('label')).toBe('按作品名查找')
 
       await wrapper.get('#work-search').setValue('纸')
       await flush()

@@ -7,6 +7,34 @@ const fixture = {
   relationship: '共同追查信号'
 }
 
+test('reading progress uses an accessible Nuxt UI slider', async ({ page }) => {
+  await page.goto(`/works/${fixture.slug}`)
+
+  await expect(page.locator('[data-fixed-reading] [data-slot="thumb"]')).toBeVisible({ timeout: 20_000 })
+  const progressSlider = page.getByRole('slider', { name: '阅读进度' })
+  await expect(progressSlider).toBeVisible()
+  await expect(progressSlider).toHaveAttribute('data-slot', 'thumb')
+  await expect(page.locator('input[type="range"]')).toHaveCount(0)
+  await expect(page.getByRole('slider', { name: 'Thumb' })).toHaveCount(0)
+
+  await progressSlider.focus()
+  await progressSlider.press('ArrowRight')
+  await expect(page.locator('[data-control-summary]')).toContainText('进度 2')
+  await page.locator('[data-character-search]').click()
+  const characterSearch = page.getByPlaceholder('搜索人物…')
+  await expect(characterSearch).toBeVisible()
+  await characterSearch.fill('林')
+  await expect(page.getByRole('menuitem', { name: new RegExp(fixture.character) })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-faction-filter]').click()
+  const factionFilter = page.getByRole('group', { name: '阵营' })
+  await expect(factionFilter.getByRole('checkbox', { name: '信号小组' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-relationship-filter]').click()
+  const relationshipFilter = page.getByRole('group', { name: '关系' })
+  await expect(relationshipFilter.getByRole('checkbox', { name: '朋友' })).toBeVisible()
+})
+
 test('catalogue to accessible graph details remains spoiler-safe', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '关系档案索引' })).toBeVisible()
@@ -56,7 +84,16 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
   await expect(graph).toHaveAttribute('data-e2e-instance', 'stable')
 
   await page.locator('[data-view-list]').click()
-  await expect(page.getByRole('heading', { name: '当前可见关系索引' })).toBeVisible()
+  const listHeading = page.getByRole('heading', { name: '当前可见关系索引' })
+  await expect(listHeading).toBeVisible()
+  const [toolbarBox, listHeaderBox] = await Promise.all([
+    page.locator('[data-workspace-rail]').boundingBox(),
+    listHeading.locator('..').boundingBox()
+  ])
+  expect(toolbarBox).not.toBeNull()
+  expect(listHeaderBox).not.toBeNull()
+  if (!toolbarBox || !listHeaderBox) throw new Error('Expected toolbar and list header geometry')
+  expect(listHeaderBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height)
   const characterButton = page.getByRole('button', { name: `查看人物 ${fixture.character} 的详情` })
   await characterButton.focus()
   await characterButton.press('Enter')

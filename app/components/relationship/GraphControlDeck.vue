@@ -47,17 +47,20 @@ const emit = defineEmits<{
 const borderlessFieldUi = {
   base: 'border-0 bg-transparent ring-0 shadow-none focus-visible:ring-2 focus-visible:ring-celadon-500/40'
 }
+const popoverCheckboxGroupUi = {
+  fieldset: 'flex flex-row flex-wrap items-start gap-x-4 gap-y-2',
+  legend: 'basis-full mb-1 font-mono text-caption font-semibold text-mist-500',
+  item: 'max-w-full flex-none',
+  wrapper: 'ms-1.5 w-auto min-w-0',
+  label: 'break-words font-normal text-mist-700'
+}
+const filterPopoverUi = {
+  content: 'max-h-80 w-64 overflow-y-auto p-3'
+}
+const characterDropdownUi = {
+  content: 'w-64'
+}
 const unitName = computed(() => props.unitType === 'episode' ? '集' : '章')
-const activeFilterCount = computed(() => (
-  props.factionKeys.length
-  + props.relationshipTypes.length
-  + (props.focusCharacterKey ? 1 : 0)
-))
-const characterOptions = computed(() => props.characters.map(character => ({
-  label: character.name,
-  value: character.key,
-  description: character.aliases.join('、')
-})))
 const factionOptions = computed(() => props.factions.map(faction => ({
   label: faction.name,
   value: faction.key
@@ -79,14 +82,23 @@ const updateUnit = (value: number | number[] | undefined) => {
   emit('update:unit', Math.min(props.totalUnits, Math.max(1, Math.round(next))))
 }
 
-const updateRange = (event: Event) => {
-  const target = event.currentTarget
-  if (target instanceof HTMLInputElement) updateUnit(target.valueAsNumber)
+const labelSliderThumb = (component: unknown) => {
+  if (!component || typeof component !== 'object' || !('$el' in component)) return
+  const root = component.$el
+  if (!(root instanceof HTMLElement)) return
+  root.querySelector<HTMLElement>('[data-slot="thumb"]')?.setAttribute('aria-label', '阅读进度')
 }
 
 const selectCharacter = (value: unknown) => {
   if (typeof value === 'string' && value) emit('select-character', value)
 }
+
+const characterMenuItems = computed(() => props.characters.map(character => ({
+  label: character.name,
+  description: character.aliases.join('、') || undefined,
+  icon: 'i-lucide-user',
+  onSelect: () => selectCharacter(character.key)
+})))
 
 const updateFactionKeys = (value: unknown) => {
   const allowed = new Set(props.factions.map(faction => faction.key))
@@ -112,54 +124,50 @@ const handleModalOpen = (open: boolean) => {
 </script>
 
 <template>
-  <div class="pointer-events-auto min-w-0 flex-1">
-    <section
+  <section
       data-control-summary
-      class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-ui text-mist-700"
+      class="pointer-events-auto flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-ui text-mist-700"
       aria-label="关系图工具"
-    >
-      <section
+  >
+    <section
         data-fixed-information
         class="flex min-w-max items-center gap-2 font-mono text-caption"
         aria-label="当前图谱状态"
-      >
+    >
         <span class="inline-flex items-center gap-1 font-semibold text-celadon-700">
           <UIcon :name="mode === 'full' ? 'i-lucide-eye' : 'i-lucide-gauge'" class="size-4" />
           {{ mode === 'full' ? '完整关系' : `进度 ${unit} / ${totalUnits}` }}
         </span>
-        <span class="inline-flex items-center gap-1">
+      <span class="inline-flex items-center gap-1">
           <UIcon name="i-lucide-users" class="size-4" />
           {{ characterCount }} 人
         </span>
-        <span class="inline-flex items-center gap-1">
+      <span class="inline-flex items-center gap-1">
           <UIcon name="i-lucide-git-branch" class="size-4" />
           {{ relationshipCount }} 条关系
         </span>
-        <span v-if="activeFilterCount" class="inline-flex items-center gap-1 text-celadon-700">
-          <UIcon name="i-lucide-list-filter" class="size-4" />
-          {{ activeFilterCount }}
-        </span>
-        <span class="text-mist-500">v{{ revisionVersion }}</span>
-      </section>
+      <span class="text-mist-500">v{{ revisionVersion }}</span>
+    </section>
 
-      <section
+    <section
         data-fixed-reading
-        class="flex min-w-56 flex-1 items-center gap-2 sm:max-w-xs"
+        class="flex min-w-max flex-none items-center gap-2"
         aria-label="阅读边界"
-      >
-        <template v-if="mode === 'progress'">
-          <input
-            class="h-6 min-w-20 flex-1 cursor-pointer accent-celadon-600 outline-none focus-visible:ring-2 focus-visible:ring-celadon-500/40"
-            type="range"
-            :value="unit"
+    >
+      <template v-if="mode === 'progress'">
+        <USlider
+            :ref="labelSliderThumb"
+            class="w-24 flex-none"
+            :model-value="unit"
             :min="1"
             :max="totalUnits"
             :step="1"
+            size="xs"
             aria-label="阅读进度"
-            @input="updateRange"
-          >
-          <UInputNumber
-            class="w-16 shrink-0"
+            @update:model-value="updateUnit"
+        />
+        <UInputNumber
+            class="w-20 shrink-0"
             :model-value="unit"
             :min="1"
             :max="totalUnits"
@@ -169,9 +177,9 @@ const handleModalOpen = (open: boolean) => {
             aria-label="当前阅读进度"
             :ui="borderlessFieldUi"
             @update:model-value="updateUnit"
-          />
-          <UTooltip text="查看完整关系">
-            <UButton
+        />
+        <UTooltip text="查看完整关系">
+          <UButton
               data-request-full
               color="error"
               variant="link"
@@ -179,31 +187,31 @@ const handleModalOpen = (open: boolean) => {
               icon="i-lucide-eye"
               aria-label="查看完整关系"
               @click="emit('request-full')"
-            />
-          </UTooltip>
-        </template>
-        <template v-else>
-          <span class="font-mono text-caption text-terracotta-700">已越过阅读进度边界</span>
-          <UTooltip text="返回阅读进度">
-            <UButton
+          />
+        </UTooltip>
+      </template>
+      <template v-else>
+        <span class="font-mono text-caption text-terracotta-700">已越过阅读进度边界</span>
+        <UTooltip text="返回阅读进度">
+          <UButton
               color="neutral"
               variant="link"
               size="xs"
               icon="i-lucide-shield-check"
               aria-label="返回阅读进度"
               @click="emit('return-progress')"
-            />
-          </UTooltip>
-        </template>
-      </section>
+          />
+        </UTooltip>
+      </template>
+    </section>
 
-      <section
+    <section
         data-fixed-display
         class="flex min-w-max items-center gap-0.5"
         aria-label="图谱展现设置"
-      >
-        <UTooltip text="互动关系图">
-          <UButton
+    >
+      <UTooltip text="互动关系图">
+        <UButton
             data-view-graph
             :color="displayMode === 'graph' ? 'primary' : 'neutral'"
             variant="link"
@@ -213,10 +221,10 @@ const handleModalOpen = (open: boolean) => {
             :aria-pressed="displayMode === 'graph'"
             :class="displayMode === 'graph' ? 'font-bold' : ''"
             @click="emit('update:display-mode', 'graph')"
-          />
-        </UTooltip>
-        <UTooltip text="关系列表">
-          <UButton
+        />
+      </UTooltip>
+      <UTooltip text="关系列表">
+        <UButton
             data-view-list
             :color="displayMode === 'list' ? 'primary' : 'neutral'"
             variant="link"
@@ -226,10 +234,10 @@ const handleModalOpen = (open: boolean) => {
             :aria-pressed="displayMode === 'list'"
             :class="displayMode === 'list' ? 'font-bold' : ''"
             @click="emit('update:display-mode', 'list')"
-          />
-        </UTooltip>
-        <UTooltip text="阵营布局">
-          <UButton
+        />
+      </UTooltip>
+      <UTooltip text="阵营布局">
+        <UButton
             :color="layoutMode === 'faction' ? 'primary' : 'neutral'"
             variant="link"
             size="xs"
@@ -238,10 +246,10 @@ const handleModalOpen = (open: boolean) => {
             :aria-pressed="layoutMode === 'faction'"
             :class="layoutMode === 'faction' ? 'font-bold' : ''"
             @click="emit('update:layout-mode', 'faction')"
-          />
-        </UTooltip>
-        <UTooltip text="自由布局">
-          <UButton
+        />
+      </UTooltip>
+      <UTooltip text="自由布局">
+        <UButton
             :color="layoutMode === 'free' ? 'primary' : 'neutral'"
             variant="link"
             size="xs"
@@ -250,93 +258,105 @@ const handleModalOpen = (open: boolean) => {
             :aria-pressed="layoutMode === 'free'"
             :class="layoutMode === 'free' ? 'font-bold' : ''"
             @click="emit('update:layout-mode', 'free')"
-          />
-        </UTooltip>
-        <UTooltip text="自适应屏幕（F）">
-          <UButton
-            data-fit-graph
-            color="primary"
+        />
+      </UTooltip>
+    </section>
+
+    <section
+        data-content-exploration
+        class="flex min-w-max items-center gap-0.5"
+        aria-label="内容探索"
+    >
+      <UDropdownMenu
+          :items="characterMenuItems"
+          :filter="{ placeholder: '搜索人物…', icon: 'i-lucide-search', variant: 'none' }"
+          :filter-fields="['label', 'description']"
+          :content="{ align: 'end', sideOffset: 6 }"
+          size="xs"
+          :ui="characterDropdownUi"
+      >
+        <UButton
+            data-character-search
+            :color="focusCharacterKey ? 'primary' : 'neutral'"
             variant="link"
             size="xs"
-            icon="i-lucide-scan"
-            aria-label="自适应屏幕（F）"
-            @click="emit('fit')"
-          >
-            <template #trailing>
-              <UKbd class="border-0 bg-transparent p-0 shadow-none text-current" value="F">F</UKbd>
-            </template>
-          </UButton>
-        </UTooltip>
-      </section>
-
-      <section
-        data-content-exploration
-        class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1 sm:flex-nowrap"
-        aria-label="内容探索"
-      >
-        <UInputMenu
-          data-character-search
-          class="min-w-28 flex-1 sm:max-w-40"
-          :model-value="undefined"
-          :items="characterOptions"
-          value-key="value"
-          label-key="label"
-          description-key="description"
-          icon="i-lucide-search"
-          placeholder="人物"
-          variant="none"
-          size="xs"
-          aria-label="查找人物"
-          :ui="borderlessFieldUi"
-          reset-search-term-on-select
-          @update:model-value="selectCharacter"
+            icon="i-lucide-search"
+            label="人物"
+            trailing-icon="i-lucide-chevron-down"
+            aria-label="选择人物"
         />
-        <USelectMenu
-          v-if="factionOptions.length"
-          data-faction-filter
-          class="min-w-24 flex-1 sm:max-w-32"
-          :model-value="[...factionKeys]"
-          :items="factionOptions"
-          value-key="value"
-          label-key="label"
-          multiple
-          icon="i-lucide-users-round"
-          placeholder="阵营"
-          variant="none"
-          size="xs"
-          aria-label="筛选阵营"
-          :ui="borderlessFieldUi"
-          @update:model-value="updateFactionKeys"
-        />
-        <USelectMenu
-          data-relationship-filter
-          class="min-w-24 flex-1 sm:max-w-36"
-          :model-value="[...relationshipTypes]"
-          :items="relationshipOptions"
-          value-key="value"
-          label-key="label"
-          multiple
-          icon="i-lucide-git-compare-arrows"
-          placeholder="关系"
-          variant="none"
-          size="xs"
-          aria-label="筛选关系类型"
-          :ui="borderlessFieldUi"
-          @update:model-value="updateRelationshipTypes"
-        />
-        <UTooltip v-if="focusCharacterKey" text="清除人物聚焦">
-          <UButton
+      </UDropdownMenu>
+      <UTooltip v-if="focusCharacterKey" text="清除人物聚焦">
+        <UButton
             color="primary"
             variant="link"
             size="xs"
             icon="i-lucide-x"
             aria-label="清除人物聚焦"
             @click="emit('clear-focus')"
+        />
+      </UTooltip>
+      <UPopover
+          v-if="factionOptions.length"
+          :content="{ align: 'end', sideOffset: 6 }"
+          :ui="filterPopoverUi"
+      >
+        <UButton
+            data-faction-filter
+            :color="factionKeys.length ? 'primary' : 'neutral'"
+            variant="link"
+            size="xs"
+            icon="i-lucide-users-round"
+            label="阵营"
+            trailing-icon="i-lucide-chevron-down"
+            :aria-label="`筛选阵营，已选 ${factionKeys.length} 项`"
+        />
+        <template #content>
+          <UCheckboxGroup
+              data-faction-options
+              legend="阵营"
+              orientation="horizontal"
+              size="sm"
+              :model-value="[...factionKeys]"
+              :items="factionOptions"
+              value-key="value"
+              label-key="label"
+              :ui="popoverCheckboxGroupUi"
+              @update:model-value="updateFactionKeys"
           />
-        </UTooltip>
-      </section>
+        </template>
+      </UPopover>
+      <UPopover
+          :content="{ align: 'end', sideOffset: 6 }"
+          :ui="filterPopoverUi"
+      >
+        <UButton
+            data-relationship-filter
+            :color="relationshipTypes.length ? 'primary' : 'neutral'"
+            variant="link"
+            size="xs"
+            icon="i-lucide-git-compare-arrows"
+            label="关系"
+            trailing-icon="i-lucide-chevron-down"
+            :aria-label="`筛选关系，已选 ${relationshipTypes.length} 项`"
+        />
+        <template #content>
+          <UCheckboxGroup
+              data-relationship-options
+              legend="关系"
+              orientation="horizontal"
+              size="sm"
+              :model-value="[...relationshipTypes]"
+              :items="relationshipOptions"
+              value-key="value"
+              label-key="label"
+              :ui="popoverCheckboxGroupUi"
+              @update:model-value="updateRelationshipTypes"
+          />
+        </template>
+      </UPopover>
     </section>
-  </div>
+  </section>
 
   <UModal
     :open="confirmationPending"

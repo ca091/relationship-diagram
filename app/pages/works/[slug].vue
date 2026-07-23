@@ -47,6 +47,8 @@ const workPage = ref<HTMLElement>()
 const relationshipGraph = ref<RelationshipGraphHandle>()
 let selectionTrigger: HTMLElement | undefined
 
+const returnToCatalogue = () => navigateTo('/')
+
 watch(slug, () => {
   graphRefreshToken.value = 0
   selection.value = undefined
@@ -190,25 +192,31 @@ useSeoMeta({
 </script>
 
 <template>
-  <main ref="workPage" data-workspace class="h-full min-h-0 overflow-hidden bg-mist-100 text-mist-900">
-    <h1 class="sr-only">{{ graph?.work.title ?? '作品关系档案' }}</h1>
-
-    <section class="relative h-full min-h-0" aria-label="人物关系图工作台">
-      <div
+  <main
+      ref="workPage"
+      data-workspace
+      :class="displayMode === 'list' ? 'grid grid-rows-[auto_minmax(0,1fr)]' : ''"
+  >
+    <div
         data-workspace-rail
-        class="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start gap-2 sm:inset-x-4 sm:top-4"
-      >
+        class="pointer-events-none z-20 flex items-center gap-2"
+        :class="displayMode === 'list'
+          ? 'relative px-2 pb-2 pt-2 sm:px-4 sm:pt-4'
+          : 'absolute inset-x-2 top-1 sm:inset-x-4'"
+    >
+      <div data-workspace-back-slot class="pointer-events-auto flex shrink-0 items-center">
         <UButton
-          data-workspace-back
-          to="/"
-          class="pointer-events-auto shrink-0"
-          color="neutral"
-          variant="link"
-          size="sm"
-          icon="i-lucide-arrow-left"
-          aria-label="返回公开作品目录"
+            data-workspace-back
+            to="/"
+            color="neutral"
+            variant="link"
+            size="xs"
+            icon="i-lucide-arrow-left"
+            aria-label="返回公开作品目录"
+            @click.prevent="returnToCatalogue"
         />
-        <GraphControlDeck
+      </div>
+      <GraphControlDeck
           v-if="graph && projectedGraph && safeUnfocusedGraph"
           :revision-version="graph.revision.version"
           :unit-type="graph.work.unitType"
@@ -237,30 +245,35 @@ useSeoMeta({
           @select-character="handleCharacterSearch"
           @clear-focus="clearFocus"
           @fit="fitGraph"
-        />
-      </div>
+      />
+    </div>
 
-      <div v-if="status === 'pending'" class="absolute inset-0 grid place-content-center gap-2 p-6 text-center" aria-live="polite">
-        <UIcon name="i-lucide-loader-circle" class="mx-auto size-6 animate-spin text-celadon-600 motion-reduce:animate-none" />
-        <strong class="font-serif text-title">正在整理人物关系…</strong>
-        <span class="text-body text-mist-600">读取公开版本并核对剧透边界。</span>
-      </div>
+    <div v-if="status === 'pending'" class="absolute inset-0 grid place-content-center gap-2 p-6 text-center" aria-live="polite">
+      <UIcon name="i-lucide-loader-circle" class="mx-auto size-6 animate-spin text-celadon-600 motion-reduce:animate-none" />
+      <strong class="font-serif text-title">正在整理人物关系…</strong>
+      <span class="text-body text-mist-600">读取公开版本并核对剧透边界。</span>
+    </div>
 
-      <div v-else-if="notFound" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
-        <strong class="font-serif text-title">没有找到这部公开作品</strong>
-        <span class="text-body text-mist-600">它可能尚未发布，或链接已经变更。</span>
-        <UButton to="/" color="neutral" variant="outline">返回作品目录</UButton>
-      </div>
+    <div v-else-if="notFound" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
+      <strong class="font-serif text-title">没有找到这部公开作品</strong>
+      <span class="text-body text-mist-600">它可能尚未发布，或链接已经变更。</span>
+      <UButton to="/" color="neutral" variant="outline">返回作品目录</UButton>
+    </div>
 
-      <div v-else-if="error || invalidPayload" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
-        <strong class="font-serif text-title">{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
-        <span class="text-body text-mist-600">{{ invalidPayload ? '公开版本的数据格式不正确。' : '请检查网络后重试。' }}</span>
-        <UButton color="neutral" variant="outline" @click="refresh()">重新读取关系图</UButton>
-      </div>
+    <div v-else-if="error || invalidPayload" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
+      <strong class="font-serif text-title">{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
+      <span class="text-body text-mist-600">{{ invalidPayload ? '公开版本的数据格式不正确。' : '请检查网络后重试。' }}</span>
+      <UButton color="neutral" variant="outline" @click="refresh()">重新读取关系图</UButton>
+    </div>
 
-      <template v-else-if="graph && projectedGraph && safeUnfocusedGraph">
-        <div data-workspace-canvas tabindex="-1" class="absolute inset-0 overflow-hidden bg-mist-100 outline-none">
-          <RelationshipGraph
+    <template v-else-if="graph && projectedGraph && safeUnfocusedGraph">
+      <div
+          data-workspace-canvas
+          tabindex="-1"
+          class="overflow-hidden bg-mist-100 outline-none"
+          :class="displayMode === 'list' ? 'relative min-h-0' : 'absolute inset-0'"
+      >
+        <RelationshipGraph
             v-if="displayMode === 'graph'"
             ref="relationshipGraph"
             class="h-full w-full"
@@ -269,32 +282,32 @@ useSeoMeta({
             :selected-key="selectedKey"
             @select-character="handleCharacterSelection"
             @select-relationship="handleRelationshipSelection"
-          />
-          <GraphListFallback
+        />
+        <GraphListFallback
             v-else
             :graph="projectedGraph"
             :unit-type="graph.work.unitType"
             :selection="selection"
             @select="handleGraphSelection"
-          />
-          <div
+        />
+        <div
             v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
             class="absolute left-1/2 top-1/2 grid w-[min(90%,24rem)] -translate-x-1/2 -translate-y-1/2 justify-items-center gap-2 border border-mist-300 bg-mist-50/95 p-5 text-center shadow-xl"
-          >
-            <strong class="font-serif text-title">当前筛选没有可显示的人物</strong>
-            <span class="text-ui text-mist-600">清除人物聚焦或筛选条件后再看。</span>
-            <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">清除人物聚焦</UButton>
-          </div>
+        >
+          <strong class="font-serif text-title">当前筛选没有可显示的人物</strong>
+          <span class="text-ui text-mist-600">清除人物聚焦或筛选条件后再看。</span>
+          <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">清除人物聚焦</UButton>
         </div>
+      </div>
 
-        <USlideover
+      <USlideover
           :open="Boolean(selection)"
           side="right"
           :ui="{ content: 'w-full sm:max-w-96' }"
           @update:open="handleDetailsOpenChange"
-        >
-          <template #content>
-            <GraphDetailsDrawer
+      >
+        <template #content>
+          <GraphDetailsDrawer
               class="h-full"
               :slug="slug"
               :unit-type="graph.work.unitType"
@@ -303,10 +316,9 @@ useSeoMeta({
               @close="closeDetails"
               @focus-character="view.setFocusCharacter"
               @revision-stale="handleRevisionStale"
-            />
-          </template>
-        </USlideover>
-      </template>
-    </section>
+          />
+        </template>
+      </USlideover>
+    </template>
   </main>
 </template>

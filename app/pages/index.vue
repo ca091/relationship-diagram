@@ -30,6 +30,10 @@ const filteredWorks = computed(() => {
   return works.value.filter(work => work.title.toLocaleLowerCase().includes(needle))
 })
 const invalidPayload = computed(() => status.value === 'success' && !catalogue.value.success)
+const catalogueSearchUi = {
+  label: 'font-mono text-[0.68rem]/[1.2] font-semibold tracking-[0.09em] text-[#64748b] uppercase',
+  container: 'mt-0'
+}
 
 const unitName = (unitType: 'episode' | 'chapter') => unitType === 'episode' ? '集' : '章'
 
@@ -46,8 +50,11 @@ useSeoMeta({
         <p>公开作品目录 · Published works</p>
         <h1>从你读到的地方，看清人物关系</h1>
       </div>
-      <div class="catalogue-search">
-        <label for="work-search">按作品名查找</label>
+      <UFormField
+        class="catalogue-search"
+        label="按作品名查找"
+        :ui="catalogueSearchUi"
+      >
         <UInput
           id="work-search"
           v-model="search"
@@ -55,7 +62,7 @@ useSeoMeta({
           placeholder="输入作品名称"
           autocomplete="off"
         />
-      </div>
+      </UFormField>
     </header>
 
     <section class="catalogue-index" aria-labelledby="catalogue-title">
@@ -129,7 +136,6 @@ useSeoMeta({
 }
 
 .catalogue-heading p,
-.catalogue-search label,
 .catalogue-index__label {
   color: #64748b;
   font: 600 0.68rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
