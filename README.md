@@ -100,6 +100,8 @@ pnpm dev
 
 仓库内 Skill 位于 [`.agents/skills/work-graph-data/SKILL.md`](.agents/skills/work-graph-data/SKILL.md)。在 Codex 中提出“研究并创建/更新某部作品的关系图”等请求时，应使用该 Skill：它会先确认具体作品或改编版本，联网整理来源与证据，在系统临时目录生成完整 `WorkSnapshotInput`，通过 CLI 校验和写入，再验证公开 `WorkGraphDTO` 与 Cytoscape 渲染。
 
+第一次创建作品时，直接参考[一句话使用 `$work-graph-data`](docs/creating-work-graph-data.md)。
+
 创建前先启动本地应用并配置 `.env`：
 
 ```env
