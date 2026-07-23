@@ -2,21 +2,14 @@
 
 ## Project Structure & Module Organization
 
-Nuxt application code lives in `app/`: pages are under `app/pages/`, reusable UI under `app/components/`, and domain-facing client logic under `app/features/`. Server routes, repositories, authentication, and database utilities live in `server/`. PostgreSQL schemas are defined in `server/database/`, with generated migrations in `drizzle/`. Tests mirror responsibilities: `tests/unit/`, `tests/integration/`, `tests/nuxt/`, `tests/performance/`, and Playwright scenarios in `tests/e2e/`. Design records and implementation plans are stored in `docs/superpowers/`.
-
-## Build, Test, and Development Commands
-
-- `pnpm install --frozen-lockfile` installs the exact dependency graph.
-- `pnpm dev` starts the local Nuxt server.
-- `pnpm lint` runs ESLint; `pnpm typecheck` runs Nuxt TypeScript checks.
-- `pnpm test` runs all Vitest suites; `pnpm test:e2e` runs Playwright across desktop, tablet, and mobile projects.
-- `pnpm build` creates the production Nuxt/Nitro output.
-- `pnpm db:generate` creates Drizzle migrations; `pnpm db:migrate` applies them to `DATABASE_URL`.
-- `pnpm admin:create -- --email admin@example.com` bootstraps the single administrator using `ADMIN_BOOTSTRAP_PASSWORD`.
+Nuxt application code lives in `app/`: pages are under `app/pages/`, reusable UI under `app/components/`, and domain-facing client logic under `app/features/`. Server routes, repositories, authentication, and database utilities live in `server/`. PostgreSQL schemas are defined in `server/database/`, with generated migrations in `drizzle/`. Tests mirror responsibilities: `tests/unit/`, `tests/integration/`, `tests/nuxt/`, `tests/performance/`, and Playwright scenarios in `tests/e2e/`.
 
 ## Coding Style & Naming Conventions
 
 Use TypeScript, Vue 3 Composition API, two-space indentation, and repository ESLint rules. Name Vue components in PascalCase (`RelationshipGraph.client.vue`), feature modules in kebab-case (`rate-limit.ts`), Vitest files `*.test.ts`, and Playwright files `*.spec.ts`. Keep HTTP handlers thin; place validation and transactional rules in feature services or repositories. Use Zod at external data boundaries.
+
+- 尽量使用 Tailwind CSS，避免在 `<style scoped>` 中写样式。
+- 尽量使用 Nuxt UI 组件，避免直接写原生 `<button>` 标签。
 
 ## Testing Guidelines
 
