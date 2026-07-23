@@ -8,9 +8,10 @@
 
 - 展示当前快照指向的公开作品目录，并支持作品名搜索。
 - 按集数或章节过滤尚未揭示、尚未生效或已经结束的关系。
-- 支持人物搜索、阵营/关系类型筛选、人物一跳聚焦和完整关系确认。
+- 使用全视口图谱工作台；顶部以无背景、无边框的图标工具带紧凑显示进度、数量、阅读边界、展现方式与常驻内容探索，不重复展示作品标题。
+- 支持人物查找、阵营/关系类型筛选、显式人物一跳聚焦和完整关系确认；按 `F` 可将当前图谱自适应到屏幕。
 - 使用 Cytoscape.js 按需渲染图谱，并提供键盘可操作的语义列表。
-- 支持保存布局、自动 CoSE 布局、加载重试及人物/关系详情。
+- 支持预设布局、自动 CoSE 布局、容器自适应、加载重试及人物/关系 Slideover 详情；关闭详情不会改变原图投影与位置。
 - 使用 revision ETag 避免图谱与详情跨版本混用。
 - 使用 Zod 校验 AI/CLI/API 共用的完整作品快照。
 - 使用 PostgreSQL JSONB 保存不可变快照；当前数据库基线仅包含 `works` 与 `work_snapshots`。
@@ -29,7 +30,7 @@
 | 仓库内 Codex Skill | 完成 |
 | CLI 到真实 Cytoscape 的 E2E 闭环 | 完成 |
 
-详细进度见 [Development Status](docs/DEVELOPMENT_STATUS.md)。已确认的架构见 [Skill 驱动设计](docs/superpowers/specs/2026-07-22-skill-driven-graph-data-design.md)，执行步骤见 [实施计划](docs/superpowers/plans/2026-07-22-skill-driven-graph-data-plan.md)。
+详细进度见 [Development Status](docs/DEVELOPMENT_STATUS.md)。数据架构见 [Skill 驱动设计](docs/superpowers/specs/2026-07-22-skill-driven-graph-data-design.md)，图工作台见 [全屏工作台设计](docs/superpowers/specs/2026-07-23-fullscreen-graph-workspace-design.md)。
 
 ## 技术栈
 
@@ -177,8 +178,9 @@ Skill 真实验收使用 Jane Austen 1813 年小说 *Pride and Prejudice*：联�
 
 ```text
 app/
-  components/relationship/   Cytoscape、工具栏、详情与语义列表
+  components/relationship/   Cytoscape、紧凑工具带、详情与语义列表
   features/graph/             快照 Schema、公开 Schema、投影与适配器
+  layouts/                    目录页默认布局与全屏图工作台布局
   pages/                      公开目录与作品图谱
 server/
   api/content/works/          Bearer key 保护的快照 CRUD API

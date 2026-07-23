@@ -28,7 +28,7 @@ async function showFullGraph(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '查看完整关系' }).click()
   await expect(page.getByRole('dialog')).toContainText('确认显示完整关系？')
   await page.getByRole('button', { name: '确认显示全部' }).click()
-  await expect(page.getByText('完整关系', { exact: true })).toBeVisible()
+  await expect(page.locator('[data-control-summary]')).toContainText('完整关系')
 }
 
 test('CLI create, update and delete closes the real Cytoscape loop', async ({ page }, testInfo) => {
@@ -46,7 +46,7 @@ test('CLI create, update and delete closes the real Cytoscape loop', async ({ pa
   await expect(graph).toHaveAttribute('data-edge-count', '2')
   expect(await graph.locator('canvas').count()).toBeGreaterThan(0)
 
-  await page.getByRole('button', { name: '语义列表' }).click()
+  await page.locator('[data-view-list]').click()
   const ariaButton = page.getByRole('button', { name: '查看人物 Aria Venn 的详情' })
   await ariaButton.click()
   await expect(page.locator('[data-graph-details]')).toContainText('The Scout')

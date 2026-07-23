@@ -19,6 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  'focus-character': [key: string]
   'revision-stale': [expectedRevisionId: string]
 }>()
 
@@ -163,20 +164,21 @@ const retry = () => {
 <template>
   <aside
     v-if="selection"
-    class="graph-details"
+    class="graph-details relative flex h-full min-w-0 flex-col overflow-y-auto overscroll-contain border-l border-mist-300 bg-mist-50 text-mist-900"
     data-graph-details
     role="region"
     :aria-labelledby="headingId"
     aria-live="polite"
     @keydown.esc.stop.prevent="emit('close')"
   >
-    <header class="graph-details__header">
+    <header class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-mist-300 bg-mist-50/95 px-4 py-3 backdrop-blur">
       <div>
-        <p>公开版本 · Entity record</p>
+        <p class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">公开版本 · Entity record</p>
         <h2
           :id="headingId"
           ref="detailHeading"
           data-detail-heading
+          class="mt-1 font-serif text-title font-semibold text-mist-950 outline-none"
           tabindex="-1"
         >
           {{ detailHeadingText }}
@@ -196,28 +198,28 @@ const retry = () => {
       </UButton>
     </header>
 
-    <div v-if="status === 'loading'" class="graph-details__state">
-      <UIcon name="i-lucide-loader-circle" class="graph-details__spinner" />
-      <strong>正在读取公开详情…</strong>
+    <div v-if="status === 'loading'" class="my-auto grid gap-2 px-4 py-6 text-mist-600">
+      <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin motion-reduce:animate-none" />
+      <strong class="font-serif text-lg text-mist-950">正在读取公开详情…</strong>
     </div>
 
-    <div v-else-if="status === 'not-found'" class="graph-details__state" role="alert">
-      <strong>没有找到这条公开详情</strong>
+    <div v-else-if="status === 'not-found'" class="my-auto grid gap-2 px-4 py-6 text-mist-600" role="alert">
+      <strong class="font-serif text-lg text-mist-950">没有找到这条公开详情</strong>
       <p>它可能不在当前公开版本中。</p>
     </div>
 
-    <div v-else-if="status === 'invalid'" class="graph-details__state" role="alert">
-      <strong>详情数据无法识别</strong>
+    <div v-else-if="status === 'invalid'" class="my-auto grid gap-2 px-4 py-6 text-mist-600" role="alert">
+      <strong class="font-serif text-lg text-mist-950">详情数据无法识别</strong>
       <p>服务返回的数据与公开详情格式不一致。</p>
     </div>
 
-    <div v-else-if="status === 'stale'" class="graph-details__state" role="alert">
-      <strong>公开版本已更新</strong>
+    <div v-else-if="status === 'stale'" class="my-auto grid gap-2 px-4 py-6 text-mist-600" role="alert">
+      <strong class="font-serif text-lg text-mist-950">公开版本已更新</strong>
       <p>正在重新读取最新关系图，请稍后重新选择人物或关系。</p>
     </div>
 
-    <div v-else-if="status === 'error'" class="graph-details__state" role="alert">
-      <strong>详情暂时无法读取</strong>
+    <div v-else-if="status === 'error'" class="my-auto grid gap-2 px-4 py-6 text-mist-600" role="alert">
+      <strong class="font-serif text-lg text-mist-950">详情暂时无法读取</strong>
       <p>请检查网络后重新读取。</p>
       <UButton
         data-retry-details
@@ -231,64 +233,75 @@ const retry = () => {
       </UButton>
     </div>
 
-    <article v-else-if="status === 'ready' && characterDetail" class="graph-details__record">
-      <div class="graph-details__identity">
-        <span>人物</span>
-        <h3>{{ characterDetail.character.name }}</h3>
-        <p v-if="characterDetail.character.aliases.length">
+    <article v-else-if="status === 'ready' && characterDetail" class="grid">
+      <div class="grid gap-1 border-b border-mist-300 px-4 pb-4 pt-5">
+        <span class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">人物</span>
+        <h3 class="font-serif text-[clamp(1.55rem,3vw,2.15rem)] font-semibold leading-tight text-mist-950">{{ characterDetail.character.name }}</h3>
+        <p v-if="characterDetail.character.aliases.length" class="text-ui text-mist-600">
           别名：{{ characterDetail.character.aliases.join('、') }}
         </p>
       </div>
-      <p class="graph-details__summary">{{ characterDetail.character.summary }}</p>
-      <dl>
-        <div>
-          <dt>阵营</dt>
-          <dd>{{ characterDetail.faction?.name ?? '未标注' }}</dd>
+      <p class="border-b border-mist-300 px-4 py-4 leading-7 text-mist-700">{{ characterDetail.character.summary }}</p>
+      <div class="border-b border-mist-300 px-4 py-3">
+        <UButton
+          data-focus-character
+          color="primary"
+          variant="soft"
+          icon="i-lucide-focus"
+          @click="emit('focus-character', characterDetail.character.key)"
+        >
+          聚焦人物关系
+        </UButton>
+      </div>
+      <dl class="m-0">
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">阵营</dt>
+          <dd class="m-0 text-ui text-mist-700">{{ characterDetail.faction?.name ?? '未标注' }}</dd>
         </div>
-        <div>
-          <dt>初次出现</dt>
-          <dd>第 {{ characterDetail.character.introducedAt }} {{ unitName }}</dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">初次出现</dt>
+          <dd class="m-0 text-ui text-mist-700">第 {{ characterDetail.character.introducedAt }} {{ unitName }}</dd>
         </div>
-        <div>
-          <dt>可知进度</dt>
-          <dd>第 {{ characterDetail.character.revealedAt }} {{ unitName }}</dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">可知进度</dt>
+          <dd class="m-0 text-ui text-mist-700">第 {{ characterDetail.character.revealedAt }} {{ unitName }}</dd>
         </div>
-        <div>
-          <dt>重要度</dt>
-          <dd>{{ characterDetail.character.importance }} / 3</dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">重要度</dt>
+          <dd class="m-0 text-ui text-mist-700">{{ characterDetail.character.importance }} / 3</dd>
         </div>
       </dl>
-      <section v-if="characterDetail.faction?.description" class="graph-details__note">
-        <h4>阵营说明</h4>
-        <p>{{ characterDetail.faction.description }}</p>
+      <section v-if="characterDetail.faction?.description" class="grid gap-2 border-b border-mist-300 bg-mist-100 px-4 py-4">
+        <h4 class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">阵营说明</h4>
+        <p class="text-ui leading-6 text-mist-600">{{ characterDetail.faction.description }}</p>
       </section>
     </article>
 
-    <article v-else-if="status === 'ready' && relationshipDetail" class="graph-details__record">
-      <div class="graph-details__identity">
-        <span>{{ relationTypeLabels[relationshipDetail.relationship.type] }}</span>
-        <h3>{{ relationshipDetail.relationship.label }}</h3>
-        <p>
+    <article v-else-if="status === 'ready' && relationshipDetail" class="grid">
+      <div class="grid gap-1 border-b border-mist-300 px-4 pb-4 pt-5">
+        <span class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">{{ relationTypeLabels[relationshipDetail.relationship.type] }}</span>
+        <h3 class="font-serif text-[clamp(1.55rem,3vw,2.15rem)] font-semibold leading-tight text-mist-950">{{ relationshipDetail.relationship.label }}</h3>
+        <p class="text-ui text-mist-600">
           {{ relationshipDetail.source.name }}
           {{ relationshipDetail.relationship.directed ? '→' : '—' }}
           {{ relationshipDetail.target.name }}
         </p>
       </div>
-      <p v-if="relationshipDetail.relationship.summary" class="graph-details__summary">
+      <p v-if="relationshipDetail.relationship.summary" class="border-b border-mist-300 px-4 py-4 leading-7 text-mist-700">
         {{ relationshipDetail.relationship.summary }}
       </p>
-      <dl>
-        <div>
-          <dt>关系类型</dt>
-          <dd>{{ relationTypeLabels[relationshipDetail.relationship.type] }}</dd>
+      <dl class="m-0">
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">关系类型</dt>
+          <dd class="m-0 text-ui text-mist-700">{{ relationTypeLabels[relationshipDetail.relationship.type] }}</dd>
         </div>
-        <div>
-          <dt>关系方向</dt>
-          <dd>{{ relationshipDetail.relationship.directed ? '有方向' : '无方向' }}</dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">关系方向</dt>
+          <dd class="m-0 text-ui text-mist-700">{{ relationshipDetail.relationship.directed ? '有方向' : '无方向' }}</dd>
         </div>
-        <div>
-          <dt>活跃时间</dt>
-          <dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">活跃时间</dt>
+          <dd class="m-0 text-ui text-mist-700">
             第 {{ relationshipDetail.relationship.activeFrom }} {{ unitName }}
             <template v-if="relationshipDetail.relationship.activeTo">
               至第 {{ relationshipDetail.relationship.activeTo }} {{ unitName }}
@@ -296,164 +309,15 @@ const retry = () => {
             <template v-else>起</template>
           </dd>
         </div>
-        <div>
-          <dt>可知进度</dt>
-          <dd>第 {{ relationshipDetail.relationship.revealedAt }} {{ unitName }}</dd>
+        <div class="grid grid-cols-[6.5rem_1fr] gap-3 border-b border-mist-200 px-4 py-3">
+          <dt class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">可知进度</dt>
+          <dd class="m-0 text-ui text-mist-700">第 {{ relationshipDetail.relationship.revealedAt }} {{ unitName }}</dd>
         </div>
       </dl>
-      <section class="graph-details__note" data-evidence-empty>
-        <h4>来源与依据</h4>
-        <p>当前公开版本尚未提供可核验来源。后续版本可在此补充带标签的出处。</p>
+      <section class="grid gap-2 border-b border-mist-300 bg-mist-100 px-4 py-4" data-evidence-empty>
+        <h4 class="font-mono text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">来源与依据</h4>
+        <p class="text-ui leading-6 text-mist-600">当前公开版本尚未提供可核验来源。后续版本可在此补充带标签的出处。</p>
       </section>
     </article>
   </aside>
 </template>
-
-<style scoped>
-.graph-details {
-  --drawer-safe-area-bottom: 0px;
-
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  overflow: auto;
-  border-left: 1px solid #172033;
-  background: #fff;
-  color: #172033;
-}
-
-.graph-details__header {
-  position: sticky;
-  z-index: 1;
-  top: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid #cbd5e1;
-  background: rgb(255 255 255 / 96%);
-}
-
-.graph-details__header p,
-.graph-details__identity > span,
-.graph-details dt,
-.graph-details__note h4 {
-  color: #64748b;
-  font: 600 0.65rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-
-.graph-details__header h2 {
-  margin-top: 0.25rem;
-  font-family: Songti SC, STSong, Noto Serif CJK SC, Source Han Serif SC, serif;
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.graph-details__state {
-  display: grid;
-  margin: auto 0;
-  gap: 0.55rem;
-  padding: 1.5rem 1rem;
-  color: #475569;
-}
-
-.graph-details__state strong {
-  color: #172033;
-  font-family: Songti SC, STSong, Noto Serif CJK SC, Source Han Serif SC, serif;
-  font-size: 1.1rem;
-}
-
-.graph-details__spinner {
-  animation: spin 1s linear infinite;
-}
-
-.graph-details__record {
-  display: grid;
-}
-
-.graph-details__identity {
-  display: grid;
-  gap: 0.35rem;
-  padding: 1.3rem 1rem 1rem;
-  border-bottom: 1px solid #cbd5e1;
-}
-
-.graph-details__identity h3 {
-  font-family: Songti SC, STSong, Noto Serif CJK SC, Source Han Serif SC, serif;
-  font-size: clamp(1.55rem, 3vw, 2.15rem);
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.graph-details__identity p {
-  color: #475569;
-  font-size: 0.8rem;
-}
-
-.graph-details__summary {
-  padding: 1rem;
-  border-bottom: 1px solid #cbd5e1;
-  color: #334155;
-  line-height: 1.75;
-}
-
-.graph-details dl {
-  margin: 0;
-}
-
-.graph-details dl div {
-  display: grid;
-  grid-template-columns: 6.5rem 1fr;
-  gap: 0.8rem;
-  padding: 0.7rem 1rem;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.graph-details dd {
-  margin: 0;
-  color: #334155;
-  font-size: 0.82rem;
-}
-
-.graph-details__note {
-  display: grid;
-  gap: 0.45rem;
-  padding: 1rem;
-  border-bottom: 1px solid #cbd5e1;
-  background: #f7f9fc;
-}
-
-.graph-details__note p {
-  color: #475569;
-  font-size: 0.8rem;
-  line-height: 1.6;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-width: 48rem) {
-  .graph-details {
-    --drawer-safe-area-bottom: env(safe-area-inset-bottom);
-
-    position: fixed;
-    z-index: 40;
-    inset: auto 0 0;
-    max-height: min(72vh, 38rem);
-    border-top: 2px solid #172033;
-    border-left: 0;
-    box-shadow: 0 -18px 45px rgb(23 32 51 / 18%);
-    overscroll-behavior: contain;
-    padding-bottom: var(--drawer-safe-area-bottom);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .graph-details__spinner { animation: none; }
-}
-</style>

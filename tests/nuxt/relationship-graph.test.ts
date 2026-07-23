@@ -116,6 +116,9 @@ class FakeCore {
     options,
     run: this.layoutRun
   }))
+  readonly resize = vi.fn()
+  readonly fit = vi.fn()
+  readonly center = vi.fn()
   readonly destroy = vi.fn()
   readonly remove = vi.fn(() => {
     const removed = new FakeCollection(this.graphElements)
@@ -428,6 +431,55 @@ describe('RelationshipGraph', () => {
     expect(latestCore.layoutRun).toHaveBeenCalledTimes(2)
 
     wrapper.unmount()
+  })
+
+  it('fits visible elements without rerunning layout and centers a stable key', async () => {
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: fullGraph(), layoutMode: 'faction' }
+    })
+    await flushPromises()
+
+    wrapper.vm.fit()
+
+    expect(latestCore.resize).toHaveBeenCalledTimes(1)
+    expect(latestCore.fit).toHaveBeenCalledWith(latestCore.elements(), 48)
+    expect(latestCore.layout).not.toHaveBeenCalled()
+
+    expect(wrapper.vm.centerOn('aria')).toBe(true)
+    expect(latestCore.center).toHaveBeenCalledWith(latestCore.getElementById('character:aria'))
+    expect(wrapper.vm.centerOn('missing')).toBe(false)
+    expect(latestCore.center).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+  })
+
+  it('resizes Cytoscape with its container and disconnects the observer on unmount', async () => {
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    let notifyResize = () => {}
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) {
+        notifyResize = () => callback([], this as unknown as ResizeObserver)
+      }
+
+      observe = observe
+      disconnect = disconnect
+    })
+
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: fullGraph(), layoutMode: 'faction' }
+    })
+    await flushPromises()
+
+    expect(observe).toHaveBeenCalledWith(wrapper.get('[data-relationship-graph]').element)
+    notifyResize()
+    expect(latestCore.resize).toHaveBeenCalledTimes(1)
+    expect(latestCore.fit).not.toHaveBeenCalled()
+    expect(latestCore.layout).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
   })
 
   it('runs preset layout when switching to a mode with complete saved positions', async () => {

@@ -1,20 +1,85 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
+@theme static {
+  --color-celadon-50: #f1f8f5;
+  --color-celadon-100: #dcefe8;
+  --color-celadon-200: #b9ded0;
+  --color-celadon-300: #8fc8b4;
+  --color-celadon-400: #5da990;
+  --color-celadon-500: #3b8d76;
+  --color-celadon-600: #257b68;
+  --color-celadon-700: #1f6255;
+  --color-celadon-800: #1d4f45;
+  --color-celadon-900: #1a423b;
+  --color-celadon-950: #0d2521;
+
+  --color-mist-50: #f8faf8;
+  --color-mist-100: #eef3ee;
+  --color-mist-200: #dde6df;
+  --color-mist-300: #c7d4cb;
+  --color-mist-400: #9eaea2;
+  --color-mist-500: #738278;
+  --color-mist-600: #59675f;
+  --color-mist-700: #46524b;
+  --color-mist-800: #344039;
+  --color-mist-900: #22362f;
+  --color-mist-950: #12201b;
+
+  --color-terracotta-50: #fcf5f2;
+  --color-terracotta-100: #f8e6df;
+  --color-terracotta-200: #f0cabd;
+  --color-terracotta-300: #e3a38f;
+  --color-terracotta-400: #cf755d;
+  --color-terracotta-500: #b45c45;
+  --color-terracotta-600: #994735;
+  --color-terracotta-700: #7f392d;
+  --color-terracotta-800: #693129;
+  --color-terracotta-900: #572b25;
+  --color-terracotta-950: #2e1512;
+
+  --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-display: clamp(1.5rem, calc(2vw + 1rem), 2.25rem);
+  --text-display--line-height: 1.1;
+}
+
 :root {
-  color: #172033;
-  background: #f7f9fc;
-  font-family: PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Microsoft YaHei, system-ui, sans-serif;
+  --ui-bg: var(--color-mist-50);
+  --ui-bg-muted: var(--color-mist-100);
+  --ui-bg-elevated: #fff;
+  --ui-bg-accented: var(--color-mist-200);
+  --ui-border: var(--color-mist-300);
+  --ui-border-muted: var(--color-mist-200);
+  --ui-text: var(--color-mist-900);
+  --ui-text-muted: var(--color-mist-600);
+  --ui-text-dimmed: var(--color-mist-500);
+  --ui-text-highlighted: var(--color-mist-950);
+  --ui-radius: 0.5rem;
+
+  color: var(--color-mist-900);
+  background: var(--color-mist-100);
+  font-family: var(--font-sans);
 }
 
 html, body, #__nuxt { min-height: 100%; }
 
 body {
   margin: 0;
-  background: #f7f9fc;
+  background: var(--color-mist-100);
 }
 
 ::selection {
-  background: #bfdbfe;
-  color: #172033;
+  background: var(--color-celadon-200);
+  color: var(--color-mist-950);
 }

@@ -27,6 +27,7 @@ const loadFailed = ref(false)
 const nodeCount = ref(0)
 const edgeCount = ref(0)
 let graphCore: cytoscape.Core | undefined
+let resizeObserver: ResizeObserver | undefined
 let disposed = false
 let syncingSelection = false
 let lastInteraction: string | undefined
@@ -235,7 +236,32 @@ const relayout = () => {
   graphCore?.layout(autoLayout(props.layoutMode)).run()
 }
 
-defineExpose({ relayout })
+const fit = () => {
+  const core = graphCore
+  if (!core) return
+
+  core.resize()
+  core.fit(core.elements(), 48)
+}
+
+const centerOn = (stableKey: string) => {
+  const core = graphCore
+  if (!core) return false
+
+  const selected = collectionForStableKey(core, stableKey)
+  if (selected.length === 0) return false
+
+  core.center(selected)
+  return true
+}
+
+export interface RelationshipGraphHandle {
+  fit: () => void
+  relayout: () => void
+  centerOn: (stableKey: string) => boolean
+}
+
+defineExpose<RelationshipGraphHandle>({ fit, relayout, centerOn })
 
 const initializeGraph = async () => {
   const container = graphContainer.value
@@ -285,6 +311,10 @@ const initializeGraph = async () => {
 onMounted(async () => {
   // Nuxt's .client wrapper swaps its hydration placeholder after mounted.
   await nextTick()
+  if (graphContainer.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => graphCore?.resize())
+    resizeObserver.observe(graphContainer.value)
+  }
   void initializeGraph()
 })
 
@@ -309,6 +339,8 @@ watch(
 
 onBeforeUnmount(() => {
   disposed = true
+  resizeObserver?.disconnect()
+  resizeObserver = undefined
   const core = graphCore
   if (!core) return
 
@@ -321,11 +353,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relationship-graph-shell">
+  <div class="relationship-graph-shell relative size-full">
     <div
       ref="graphContainer"
       data-relationship-graph
-      class="relationship-graph"
+      class="relationship-graph size-full min-h-96 overflow-hidden bg-mist-100 bg-[linear-gradient(rgb(158_174_162_/_0.22)_1px,transparent_1px),linear-gradient(90deg,rgb(158_174_162_/_0.22)_1px,transparent_1px)] bg-[size:24px_24px] text-mist-900 outline-none ring-celadon-500/30 focus-visible:ring-3"
       role="region"
       tabindex="0"
       aria-label="人物关系图。选择人物或关系以查看详情。"
@@ -335,88 +367,18 @@ onBeforeUnmount(() => {
     />
     <div
       v-if="loadFailed"
-      class="relationship-graph-error"
+      class="relationship-graph-error absolute inset-0 grid place-content-center justify-items-center gap-3 bg-mist-50/95 text-center text-mist-900"
       role="alert"
     >
-      <p>人物关系图加载失败。</p>
-      <button
+      <p class="font-semibold">人物关系图加载失败。</p>
+      <UButton
         type="button"
-        class="relationship-graph-error__retry"
+        color="primary"
+        variant="solid"
         @click="initializeGraph"
       >
         重试
-      </button>
+      </UButton>
     </div>
   </div>
 </template>
-
-<style scoped>
-.relationship-graph-shell {
-  position: relative;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-.relationship-graph {
-  min-block-size: 30rem;
-  inline-size: 100%;
-  overflow: hidden;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.75rem;
-  background-color: #f7f9fc;
-  background-image:
-    linear-gradient(rgb(203 213 225 / 24%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(203 213 225 / 24%) 1px, transparent 1px);
-  background-size: 24px 24px;
-  color: #172033;
-  outline: 3px solid transparent;
-  outline-offset: 3px;
-}
-
-.relationship-graph-error {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 0.75rem;
-  background: rgb(247 249 252 / 96%);
-  color: #172033;
-  text-align: center;
-}
-
-.relationship-graph-error p {
-  margin: 0;
-  font-weight: 600;
-}
-
-.relationship-graph-error__retry {
-  min-block-size: 2.5rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid #2563eb;
-  border-radius: 0.375rem;
-  background: #2563eb;
-  color: #fff;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 600;
-}
-
-.relationship-graph-error__retry:focus-visible {
-  outline: 3px solid rgb(37 99 235 / 28%);
-  outline-offset: 3px;
-}
-
-.relationship-graph:focus-visible {
-  border-color: #2563eb;
-  outline-color: rgb(37 99 235 / 28%);
-}
-
-@media (max-width: 640px) {
-  .relationship-graph {
-    min-block-size: 24rem;
-    border-radius: 0.5rem;
-  }
-}
-
-</style>

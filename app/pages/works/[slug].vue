@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import GraphControlDeck from '../../components/relationship/GraphControlDeck.vue'
 import GraphDetailsDrawer from '../../components/relationship/GraphDetailsDrawer.vue'
 import GraphListFallback from '../../components/relationship/GraphListFallback.vue'
-import GraphToolbar from '../../components/relationship/GraphToolbar.vue'
-import SpoilerControl from '../../components/relationship/SpoilerControl.vue'
+import type { RelationshipGraphHandle } from '../../components/relationship/RelationshipGraph.client.vue'
 import { workGraphSchema } from '../../features/graph/graph.schema'
 import { projectGraph } from '../../features/graph/projection'
 import type { GraphSelection } from '../../features/graph/selection'
+
+definePageMeta({ layout: 'graph' })
 
 const route = useRoute()
 const slug = computed(() => {
@@ -38,18 +40,17 @@ const notFound = computed(() => {
 })
 const totalUnits = computed(() => graph.value?.work.totalUnits)
 const view = useGraphViewState(slug, totalUnits)
-const characterSearch = ref('')
 const selection = ref<GraphSelection>()
 const selectedKey = computed(() => selection.value?.key)
 const displayMode = ref<'graph' | 'list'>('graph')
 const workPage = ref<HTMLElement>()
+const relationshipGraph = ref<RelationshipGraphHandle>()
 let selectionTrigger: HTMLElement | undefined
 
 watch(slug, () => {
   graphRefreshToken.value = 0
   selection.value = undefined
   selectionTrigger = undefined
-  characterSearch.value = ''
   displayMode.value = 'graph'
 }, { flush: 'sync' })
 
@@ -82,9 +83,7 @@ const restoreSelectionFocus = async () => {
     && triggerStyle?.display !== 'none'
     && triggerStyle?.visibility !== 'hidden'
     ? trigger
-    : workPage.value?.querySelector<HTMLElement>(
-        displayMode.value === 'list' ? '[data-view-list]' : '[data-view-graph]'
-      )
+    : workPage.value?.querySelector<HTMLElement>('[data-workspace-canvas]')
   target?.focus()
 }
 
@@ -109,9 +108,12 @@ watch([projectedGraph, selection], ([projected, selected]) => {
 const handleCharacterSelection = (key: string) => {
   captureSelectionTrigger()
   selection.value = { kind: 'character', key }
-  view.setFocusCharacter(key)
-  const character = safeUnfocusedGraph.value?.characters.find(item => item.key === key)
-  if (character) characterSearch.value = character.name
+}
+
+const handleCharacterSearch = async (key: string) => {
+  handleCharacterSelection(key)
+  await nextTick()
+  relationshipGraph.value?.centerOn(key)
 }
 
 const handleRelationshipSelection = (key: string) => {
@@ -129,6 +131,10 @@ const closeDetails = () => {
   void restoreSelectionFocus()
 }
 
+const handleDetailsOpenChange = (open: boolean) => {
+  if (!open && selection.value) closeDetails()
+}
+
 const handleRevisionStale = (expectedRevisionId: string) => {
   if (graph.value?.revision.id !== expectedRevisionId) return
 
@@ -139,9 +145,36 @@ const handleRevisionStale = (expectedRevisionId: string) => {
 
 const clearFocus = () => {
   view.clearFocus()
-  selection.value = undefined
-  characterSearch.value = ''
 }
+
+const fitGraph = () => relationshipGraph.value?.fit()
+
+const isEditableShortcutTarget = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable
+    || target instanceof HTMLInputElement
+    || target instanceof HTMLTextAreaElement
+    || target instanceof HTMLSelectElement
+}
+
+const handleWorkspaceShortcut = (event: KeyboardEvent) => {
+  if (
+    event.key.toLowerCase() !== 'f'
+    || event.defaultPrevented
+    || event.repeat
+    || event.metaKey
+    || event.ctrlKey
+    || event.altKey
+    || displayMode.value !== 'graph'
+    || isEditableShortcutTarget(event.target)
+  ) return
+
+  event.preventDefault()
+  fitGraph()
+}
+
+onMounted(() => window.addEventListener('keydown', handleWorkspaceShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', handleWorkspaceShortcut))
 
 const updateFactionKeys = (keys: string[]) => {
   const allowed = new Set(safeUnfocusedGraph.value?.factions.map(faction => faction.key) ?? [])
@@ -157,71 +190,32 @@ useSeoMeta({
 </script>
 
 <template>
-  <main ref="workPage" class="work-page">
-    <nav class="work-page__crumb" aria-label="面包屑">
-      <NuxtLink to="/">公开作品</NuxtLink>
-      <span aria-hidden="true">/</span>
-      <span>{{ graph?.work.title ?? '关系档案' }}</span>
-    </nav>
+  <main ref="workPage" data-workspace class="h-full min-h-0 overflow-hidden bg-mist-100 text-mist-900">
+    <h1 class="sr-only">{{ graph?.work.title ?? '作品关系档案' }}</h1>
 
-    <header class="work-docket">
-      <div>
-        <p>关系档案 · Relationship map</p>
-        <h1>{{ graph?.work.title ?? '作品关系档案' }}</h1>
-      </div>
-      <dl v-if="graph">
-        <div>
-          <dt>图谱版本</dt>
-          <dd>v{{ graph.revision.version }}</dd>
-        </div>
-        <div>
-          <dt>作品长度</dt>
-          <dd>{{ graph.work.totalUnits }} {{ graph.work.unitType === 'episode' ? '集' : '章' }}</dd>
-        </div>
-        <div>
-          <dt>当前视图</dt>
-          <dd>{{ view.state.mode === 'full' ? '完整关系' : `进度 ${view.state.unit}` }}</dd>
-        </div>
-      </dl>
-    </header>
-
-    <section class="work-stage" aria-labelledby="graph-stage-title">
-      <h2 id="graph-stage-title" class="work-stage__title">人物关系图</h2>
-
-      <div v-if="status === 'pending'" class="work-stage__message" aria-live="polite">
-        <UIcon name="i-lucide-loader-circle" class="work-stage__spinner" />
-        <strong>正在整理人物关系…</strong>
-        <span>读取公开版本并核对剧透边界。</span>
-      </div>
-
-      <div v-else-if="notFound" class="work-stage__message" role="alert">
-        <strong>没有找到这部公开作品</strong>
-        <span>它可能尚未发布，或链接已经变更。</span>
-        <UButton to="/" color="neutral" variant="outline">返回作品目录</UButton>
-      </div>
-
-      <div v-else-if="error || invalidPayload" class="work-stage__message" role="alert">
-        <strong>{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
-        <span>{{ invalidPayload ? '公开版本的数据格式不正确。' : '请检查网络后重试。' }}</span>
-        <UButton color="neutral" variant="outline" @click="refresh()">重新读取关系图</UButton>
-      </div>
-
-      <template v-else-if="graph && projectedGraph && safeUnfocusedGraph">
-        <SpoilerControl
+    <section class="relative h-full min-h-0" aria-label="人物关系图工作台">
+      <div
+        data-workspace-rail
+        class="pointer-events-none absolute inset-x-2 top-2 z-20 flex items-start gap-2 sm:inset-x-4 sm:top-4"
+      >
+        <UButton
+          data-workspace-back
+          to="/"
+          class="pointer-events-auto shrink-0"
+          color="neutral"
+          variant="link"
+          size="sm"
+          icon="i-lucide-arrow-left"
+          aria-label="返回公开作品目录"
+        />
+        <GraphControlDeck
+          v-if="graph && projectedGraph && safeUnfocusedGraph"
+          :revision-version="graph.revision.version"
+          :unit-type="graph.work.unitType"
+          :total-units="graph.work.totalUnits"
           :mode="view.state.mode"
           :unit="view.state.unit"
-          :total-units="graph.work.totalUnits"
-          :unit-type="graph.work.unitType"
           :confirmation-pending="view.fullModeConfirmationPending.value"
-          @update:unit="view.setUnit"
-          @request-full="view.requestFullMode"
-          @confirm-full="view.confirmFullMode"
-          @cancel-full="view.cancelFullMode"
-          @return-progress="view.returnToProgress"
-        />
-
-        <GraphToolbar
-          v-model:search="characterSearch"
           :characters="safeUnfocusedGraph.characters"
           :factions="safeUnfocusedGraph.factions"
           :faction-keys="view.state.factionKeys"
@@ -230,299 +224,89 @@ useSeoMeta({
           :focus-character-key="view.state.focusCharacterKey"
           :character-count="projectedGraph.characters.length"
           :relationship-count="projectedGraph.relationships.length"
+          :display-mode="displayMode"
+          @update:unit="view.setUnit"
+          @request-full="view.requestFullMode"
+          @confirm-full="view.confirmFullMode"
+          @cancel-full="view.cancelFullMode"
+          @return-progress="view.returnToProgress"
           @update:faction-keys="updateFactionKeys"
           @update:relationship-types="view.setRelationshipTypes"
           @update:layout-mode="view.setLayoutMode"
-          @select-character="handleCharacterSelection"
+          @update:display-mode="displayMode = $event"
+          @select-character="handleCharacterSearch"
           @clear-focus="clearFocus"
+          @fit="fitGraph"
         />
+      </div>
 
-        <div class="work-stage__view-switch" role="group" aria-label="关系数据展现方式">
-          <span>展现方式</span>
-          <UButton
-            data-view-graph
-            color="neutral"
-            size="xs"
-            :variant="displayMode === 'graph' ? 'solid' : 'ghost'"
-            :aria-pressed="displayMode === 'graph'"
-            @click="displayMode = 'graph'"
-          >
-            互动关系图
-          </UButton>
-          <UButton
-            data-view-list
-            color="neutral"
-            size="xs"
-            :variant="displayMode === 'list' ? 'solid' : 'ghost'"
-            :aria-pressed="displayMode === 'list'"
-            @click="displayMode = 'list'"
-          >
-            语义列表
-          </UButton>
-        </div>
+      <div v-if="status === 'pending'" class="absolute inset-0 grid place-content-center gap-2 p-6 text-center" aria-live="polite">
+        <UIcon name="i-lucide-loader-circle" class="mx-auto size-6 animate-spin text-celadon-600 motion-reduce:animate-none" />
+        <strong class="font-serif text-title">正在整理人物关系…</strong>
+        <span class="text-body text-mist-600">读取公开版本并核对剧透边界。</span>
+      </div>
 
-        <div class="work-stage__explorer" :class="{ 'work-stage__explorer--details': selection }">
-          <div class="work-stage__canvas">
-            <RelationshipGraph
-              v-if="displayMode === 'graph'"
-              :graph="projectedGraph"
-              :layout-mode="view.state.layoutMode"
-              :selected-key="selectedKey"
-              @select-character="handleCharacterSelection"
-              @select-relationship="handleRelationshipSelection"
-            />
-            <GraphListFallback
-              v-else
-              :graph="projectedGraph"
-              :unit-type="graph.work.unitType"
-              :selection="selection"
-              @select="handleGraphSelection"
-            />
-            <div
-              v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
-              class="work-stage__empty"
-            >
-              <strong>当前筛选没有可显示的人物</strong>
-              <span>清除人物聚焦或筛选条件后再看。</span>
-              <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">
-                清除人物聚焦
-              </UButton>
-            </div>
-          </div>
-          <GraphDetailsDrawer
-            v-if="selection"
-            :slug="slug"
-            :unit-type="graph.work.unitType"
-            :expected-revision-id="graph.revision.id"
-            :selection="selection"
-            @close="closeDetails"
-            @revision-stale="handleRevisionStale"
+      <div v-else-if="notFound" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
+        <strong class="font-serif text-title">没有找到这部公开作品</strong>
+        <span class="text-body text-mist-600">它可能尚未发布，或链接已经变更。</span>
+        <UButton to="/" color="neutral" variant="outline">返回作品目录</UButton>
+      </div>
+
+      <div v-else-if="error || invalidPayload" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
+        <strong class="font-serif text-title">{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
+        <span class="text-body text-mist-600">{{ invalidPayload ? '公开版本的数据格式不正确。' : '请检查网络后重试。' }}</span>
+        <UButton color="neutral" variant="outline" @click="refresh()">重新读取关系图</UButton>
+      </div>
+
+      <template v-else-if="graph && projectedGraph && safeUnfocusedGraph">
+        <div data-workspace-canvas tabindex="-1" class="absolute inset-0 overflow-hidden bg-mist-100 outline-none">
+          <RelationshipGraph
+            v-if="displayMode === 'graph'"
+            ref="relationshipGraph"
+            class="h-full w-full"
+            :graph="projectedGraph"
+            :layout-mode="view.state.layoutMode"
+            :selected-key="selectedKey"
+            @select-character="handleCharacterSelection"
+            @select-relationship="handleRelationshipSelection"
           />
+          <GraphListFallback
+            v-else
+            :graph="projectedGraph"
+            :unit-type="graph.work.unitType"
+            :selection="selection"
+            @select="handleGraphSelection"
+          />
+          <div
+            v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
+            class="absolute left-1/2 top-1/2 grid w-[min(90%,24rem)] -translate-x-1/2 -translate-y-1/2 justify-items-center gap-2 border border-mist-300 bg-mist-50/95 p-5 text-center shadow-xl"
+          >
+            <strong class="font-serif text-title">当前筛选没有可显示的人物</strong>
+            <span class="text-ui text-mist-600">清除人物聚焦或筛选条件后再看。</span>
+            <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">清除人物聚焦</UButton>
+          </div>
         </div>
+
+        <USlideover
+          :open="Boolean(selection)"
+          side="right"
+          :ui="{ content: 'w-full sm:max-w-96' }"
+          @update:open="handleDetailsOpenChange"
+        >
+          <template #content>
+            <GraphDetailsDrawer
+              class="h-full"
+              :slug="slug"
+              :unit-type="graph.work.unitType"
+              :expected-revision-id="graph.revision.id"
+              :selection="selection"
+              @close="closeDetails"
+              @focus-character="view.setFocusCharacter"
+              @revision-stale="handleRevisionStale"
+            />
+          </template>
+        </USlideover>
       </template>
     </section>
   </main>
 </template>
-
-<style scoped>
-.work-page {
-  color: #172033;
-}
-
-.work-page__crumb {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.8rem 0;
-  border-bottom: 1px solid #cbd5e1;
-  color: #64748b;
-  font-size: 0.75rem;
-}
-
-.work-page__crumb a {
-  color: #2563eb;
-  text-underline-offset: 0.2em;
-}
-
-.work-page__crumb a:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 3px;
-}
-
-.work-docket {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2rem;
-  align-items: end;
-  padding: 2.25rem 0 1.5rem;
-}
-
-.work-docket p,
-.work-docket dt,
-.work-stage__title {
-  color: #64748b;
-  font: 600 0.66rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.work-docket h1 {
-  margin-top: 0.4rem;
-  font-family: Songti SC, STSong, Noto Serif CJK SC, Source Han Serif SC, serif;
-  font-size: clamp(2rem, 4.5vw, 4rem);
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-}
-
-.work-docket dl {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  margin: 0;
-  border-top: 1px solid #172033;
-  border-bottom: 1px solid #cbd5e1;
-}
-
-.work-docket dl div {
-  min-width: 7rem;
-  padding: 0.65rem 0.85rem;
-  border-right: 1px solid #cbd5e1;
-}
-
-.work-docket dl div:last-child {
-  border-right: 0;
-}
-
-.work-docket dd {
-  margin: 0.3rem 0 0;
-  font: 600 0.8rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-.work-stage {
-  border-top: 1px solid #172033;
-}
-
-.work-stage__title {
-  padding: 0.65rem 0;
-}
-
-.work-stage__view-switch {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.35rem;
-  min-height: 2.65rem;
-  padding: 0.4rem 0.7rem;
-  border: 1px solid #cbd5e1;
-  border-top: 0;
-  background: #fff;
-}
-
-.work-stage__view-switch > span {
-  margin-right: auto;
-  color: #64748b;
-  font: 600 0.65rem/1.2 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.work-stage__explorer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  border: 1px solid #cbd5e1;
-  border-top: 0;
-}
-
-.work-stage__explorer--details {
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
-}
-
-.work-stage__canvas {
-  position: relative;
-  min-height: 25rem;
-  height: clamp(28rem, 66vh, 48rem);
-  background-color: #f7f9fc;
-  background-image:
-    linear-gradient(rgb(203 213 225 / 30%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(203 213 225 / 30%) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-
-.work-stage__canvas :deep(.relationship-graph) {
-  width: 100%;
-  height: 100%;
-  min-height: 25rem;
-  border: 0;
-  border-radius: 0;
-}
-
-.work-stage__canvas :deep(.relationship-graph:focus-visible) {
-  outline: 3px solid #2563eb;
-  outline-offset: -3px;
-}
-
-.work-stage__message {
-  display: flex;
-  min-height: 25rem;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.55rem;
-  border: 1px solid #cbd5e1;
-  background: #f7f9fc;
-  color: #334155;
-  padding: 2rem;
-}
-
-.work-stage__message strong,
-.work-stage__empty strong {
-  color: #172033;
-  font-family: Songti SC, STSong, Noto Serif CJK SC, Source Han Serif SC, serif;
-  font-size: 1.35rem;
-}
-
-.work-stage__spinner {
-  animation: spin 1s linear infinite;
-}
-
-.work-stage__empty {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  display: flex;
-  width: min(90%, 24rem);
-  transform: translate(-50%, -50%);
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 1.4rem;
-  border: 1px solid #cbd5e1;
-  background: rgb(255 255 255 / 94%);
-  color: #334155;
-  text-align: center;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (max-width: 52rem) {
-  .work-docket {
-    grid-template-columns: 1fr;
-  }
-
-  .work-docket dl {
-    width: 100%;
-  }
-
-  .work-docket dl div {
-    min-width: 0;
-  }
-
-  .work-stage__explorer--details {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 30rem) {
-  .work-docket dl {
-    grid-template-columns: 1fr;
-  }
-
-  .work-docket dl div {
-    border-right: 0;
-    border-bottom: 1px solid #cbd5e1;
-  }
-
-  .work-docket dl div:last-child {
-    border-bottom: 0;
-  }
-
-  .work-stage__canvas {
-    min-height: 23rem;
-    height: 32rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .work-stage__spinner { animation: none; }
-}
-</style>

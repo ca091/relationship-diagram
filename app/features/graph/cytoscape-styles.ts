@@ -4,13 +4,13 @@ import type { RelationshipType } from './graph.schema'
 
 export const relationshipColors = {
   family: '#a16207',
-  romance: '#db2777',
-  friend: '#16a34a',
-  enemy: '#dc2626',
-  mentor: '#7c3aed',
-  loyalty: '#2563eb',
-  control: '#ea580c',
-  other: '#64748b'
+  romance: '#c24170',
+  friend: '#2f855a',
+  enemy: '#c2413a',
+  mentor: '#7c5cba',
+  loyalty: '#2f6fc4',
+  control: '#c56a2d',
+  other: '#64756b'
 } satisfies Record<RelationshipType, string>
 
 const relationshipTypeStyles: cytoscape.StylesheetJson = (
@@ -28,14 +28,16 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
     selector: 'node.character',
     style: {
       label: 'data(label)',
-      color: '#f8fafc',
-      'background-color': '#334155',
-      'border-color': '#94a3b8',
+      color: '#22362f',
+      'background-color': '#315747',
+      'border-color': '#b9ded0',
       'border-width': 2,
       width: 52,
       height: 52,
       'text-valign': 'bottom',
       'text-margin-y': 8,
+      'text-outline-color': '#f8faf8',
+      'text-outline-width': 3,
       'font-size': 12
     }
   },
@@ -43,9 +45,9 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
     selector: 'node.faction',
     style: {
       label: 'data(label)',
-      color: '#334155',
-      'background-color': '#e2e8f0',
-      'border-color': '#94a3b8',
+      color: '#22362f',
+      'background-color': '#dde6df',
+      'border-color': '#9eaea2',
       'border-width': 1,
       padding: '24px',
       'compound-sizing-wrt-labels': 'include',
@@ -58,11 +60,11 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
     selector: 'edge.relationship',
     style: {
       width: 2,
-      'line-color': '#94a3b8',
+      'line-color': '#738278',
       'curve-style': 'bezier',
       label: 'data(label)',
       'font-size': 10,
-      'text-background-color': '#ffffff',
+      'text-background-color': '#f8faf8',
       'text-background-opacity': 1,
       'text-background-padding': '2px'
     }
@@ -77,7 +79,7 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
   {
     selector: 'node.is-selected',
     style: {
-      'border-color': '#2563eb',
+      'border-color': '#3b8d76',
       'border-width': 5
     }
   },

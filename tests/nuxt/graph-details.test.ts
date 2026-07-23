@@ -98,6 +98,16 @@ describe('GraphDetailsDrawer', () => {
     expect(wrapper.html()).not.toContain('v-html')
   })
 
+  it('offers an explicit character-focus action only for character details', async () => {
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(characterDetail))
+    const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
+
+    await wrapper.get('[data-focus-character]').trigger('click')
+
+    expect(wrapper.emitted('focus-character')).toEqual([['aria']])
+  })
+
   it('never renders a detail response from a different published revision', async () => {
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
       ...characterDetail,

@@ -4,17 +4,19 @@ import { defineComponent, h, nextTick, reactive, ref, type Component } from 'vue
 import { createError, getRequestURL } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import SpoilerControl from '../../app/components/relationship/SpoilerControl.vue'
-import GraphToolbar from '../../app/components/relationship/GraphToolbar.vue'
 import { useGraphViewState } from '../../app/composables/useGraphViewState'
 import CataloguePage from '../../app/pages/index.vue'
 import WorkPage from '../../app/pages/works/[slug].vue'
 import { fictionalWork } from '../fixtures/fictional-work'
 
+const relationshipGraphFit = vi.fn()
+const relationshipGraphCenterOn = vi.fn(() => true)
+
 mockComponent('RelationshipGraph', {
   name: 'RelationshipGraph',
   props: ['graph', 'layoutMode', 'selectedKey'],
-  setup(props) {
+  setup(props, { expose }) {
+    expose({ fit: relationshipGraphFit, centerOn: relationshipGraphCenterOn, relayout: vi.fn() })
     return () => h('div', {
       'data-projected-graph': '',
       'data-character-count': props.graph.characters.length,
@@ -46,6 +48,9 @@ const trackedMountSuspended = async (
 
 beforeEach(() => {
   window.localStorage.clear()
+  relationshipGraphFit.mockReset()
+  relationshipGraphCenterOn.mockReset()
+  relationshipGraphCenterOn.mockReturnValue(true)
 })
 
 afterEach(() => {
@@ -433,151 +438,32 @@ describe('useGraphViewState', () => {
   })
 })
 
-describe('GraphToolbar accessibility', () => {
-  it('exposes search results as a labelled combobox and layout as pressed buttons', () => {
-    const wrapper = mount(GraphToolbar, {
-      props: {
-        search: 'Aria',
-        characters: [{ key: 'aria', name: 'Aria Venn', aliases: ['The Scout'] }],
-        factions: [],
-        factionKeys: [],
-        relationshipTypes: [],
-        layoutMode: 'faction',
-        characterCount: 1,
-        relationshipCount: 0
-      },
-      global: {
-        stubs: {
-          UInput: { template: '<input v-bind="$attrs">' },
-          UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
-          UCheckbox: true
-        }
-      }
-    })
-    const input = wrapper.get('[role="combobox"]')
-    const controls = input.attributes('aria-controls')
-
-    expect(input.attributes()).toMatchObject({
-      'aria-autocomplete': 'list',
-      'aria-expanded': 'true'
-    })
-    expect(controls).toBeTruthy()
-    expect(wrapper.get(`#${controls}`).attributes('role')).toBe('listbox')
-    expect(wrapper.get('[role="option"]').text()).toContain('Aria Venn')
-    expect(wrapper.get('[aria-live="polite"]').text()).toContain('找到 1')
-
-    const layoutButtons = wrapper.findAll('.graph-toolbar__layout button')
-    expect(layoutButtons.map(button => button.attributes('aria-pressed'))).toEqual(['true', 'false'])
-  })
-
-  it('supports arrow navigation, enter selection and escape dismissal', async () => {
-    const wrapper = mount(GraphToolbar, {
-      props: {
-        search: 'a',
-        characters: [
-          { key: 'aria', name: 'Aria Venn', aliases: ['The Scout'] },
-          { key: 'cato', name: 'Cato Rusk', aliases: ['The Voice'] }
-        ],
-        factions: [],
-        factionKeys: [],
-        relationshipTypes: [],
-        layoutMode: 'faction',
-        characterCount: 2,
-        relationshipCount: 0
-      },
-      global: {
-        stubs: {
-          UInput: { template: '<input v-bind="$attrs">' },
-          UButton: { template: '<button v-bind="$attrs"><slot /></button>' },
-          UCheckbox: true
-        }
-      }
-    })
-    const input = wrapper.get('[role="combobox"]')
-
-    await input.trigger('keydown', { key: 'ArrowDown' })
-    expect(input.attributes('aria-activedescendant')).toContain('option-0')
-    await input.trigger('keydown', { key: 'ArrowDown' })
-    expect(input.attributes('aria-activedescendant')).toContain('option-1')
-    await input.trigger('keydown', { key: 'ArrowUp' })
-    expect(input.attributes('aria-activedescendant')).toContain('option-0')
-    await input.trigger('keydown', { key: 'Enter' })
-    expect(wrapper.emitted('select-character')?.at(-1)).toEqual(['aria'])
-
-    await input.trigger('keydown', { key: 'Escape' })
-    expect(wrapper.emitted('update:search')?.at(-1)).toEqual([''])
-    expect(input.attributes('aria-activedescendant')).toBeUndefined()
-  })
-})
-
-describe('SpoilerControl', () => {
-  it('uses a pending confirmation before emitting full-mode confirmation', async () => {
-    const wrapper = mount(SpoilerControl, {
-      props: {
-        mode: 'progress', unit: 2, totalUnits: 4, unitType: 'episode', confirmationPending: false
-      },
-      global: {
-        stubs: {
-          UButton: { template: '<button><slot /></button>' },
-          UInputNumber: true,
-          USlider: true,
-          UModal: { template: '<div v-if="open"><slot name="body"/><slot name="footer"/></div>', props: ['open'] }
-        }
-      }
-    })
-
-    await wrapper.get('[data-request-full]').trigger('click')
-    expect(wrapper.emitted('request-full')).toHaveLength(1)
-    expect(wrapper.emitted('confirm-full')).toBeUndefined()
-
-    await wrapper.setProps({ confirmationPending: true })
-    await wrapper.get('[data-confirm-full]').trigger('click')
-    expect(wrapper.emitted('confirm-full')).toHaveLength(1)
-  })
-
-  it('puts the accessible name on the real focusable range and supports keyboard updates', async () => {
-    const wrapper = mount(SpoilerControl, {
-      props: {
-        mode: 'progress', unit: 2, totalUnits: 4, unitType: 'episode', confirmationPending: false
-      },
-      global: {
-        stubs: {
-          UButton: { template: '<button><slot /></button>' },
-          UInputNumber: true,
-          UModal: true
-        }
-      }
-    })
-    const range = wrapper.get('input[type="range"]')
-
-    expect(range.attributes('aria-label')).toBe('阅读进度')
-    expect(range.attributes('aria-label')).not.toBe('Thumb')
-    await range.setValue('3')
-    expect(wrapper.emitted('update:unit')?.at(-1)).toEqual([3])
-  })
-})
-
 describe('public work graph page', () => {
   const quietStubs = {
-    SpoilerControl: defineComponent({
-      name: 'SpoilerControl',
-      props: ['mode', 'unit', 'confirmationPending'],
-      emits: ['update:unit', 'request-full', 'confirm-full', 'cancel-full', 'return-progress'],
-      template: '<div data-spoiler-control :data-mode="mode" :data-unit="unit" />'
+    USlideover: defineComponent({
+      name: 'USlideover',
+      props: ['open'],
+      emits: ['update:open'],
+      template: '<div v-if="open" data-slideover-stub><slot name="content" /></div>'
     }),
-    GraphToolbar: defineComponent({
-      name: 'GraphToolbar',
-      props: ['search', 'characterCount', 'relationshipCount', 'layoutMode'],
-      emits: [
-        'update:search', 'update:faction-keys', 'update:relationship-types',
-        'update:layout-mode', 'select-character', 'clear-focus'
+    GraphControlDeck: defineComponent({
+      name: 'GraphControlDeck',
+      props: [
+        'revisionVersion', 'unitType', 'totalUnits', 'mode', 'unit',
+        'confirmationPending', 'characters', 'factions', 'factionKeys', 'relationshipTypes',
+        'layoutMode', 'focusCharacterKey', 'characterCount', 'relationshipCount', 'displayMode'
       ],
-      template: '<div data-graph-toolbar :data-search="search" :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
+      emits: [
+        'update:unit', 'request-full', 'confirm-full', 'cancel-full', 'return-progress',
+        'update:faction-keys', 'update:relationship-types', 'update:layout-mode',
+        'update:display-mode', 'select-character', 'clear-focus', 'fit'
+      ],
+      template: '<div data-control-deck :data-mode="mode" :data-unit="unit" :data-display-mode="displayMode" :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
     }),
     GraphDetailsDrawer: defineComponent({
       name: 'GraphDetailsDrawer',
       props: ['slug', 'unitType', 'selection', 'expectedRevisionId'],
-      emits: ['close', 'revision-stale'],
+      emits: ['close', 'revision-stale', 'focus-character'],
       template: '<aside v-if="selection" data-detail-stub :data-detail-kind="selection.kind" :data-detail-key="selection.key" :data-expected-revision="expectedRevisionId" />'
     }),
     GraphListFallback: defineComponent({
@@ -587,6 +473,94 @@ describe('public work graph page', () => {
       template: '<div data-list-stub :data-count="graph.characters.length" />'
     })
   }
+
+  it('uses a full-height workspace rail with only the back control above the graph', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=2',
+        global: { stubs: quietStubs }
+      })
+
+      expect(wrapper.findAll('main > header')).toHaveLength(0)
+      expect(wrapper.findAll('[data-workspace-rail]')).toHaveLength(1)
+      expect(wrapper.get('[data-workspace-back]').attributes('href')).toBe('/')
+      expect(wrapper.get('h1').classes()).toContain('sr-only')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('routes graph state and controls through the unified control deck', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=2&layout=free',
+        global: { stubs: quietStubs }
+      })
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+
+      expect(deck.exists()).toBe(true)
+      expect(deck.props()).toMatchObject({
+        revisionVersion: 1,
+        mode: 'progress',
+        unit: 2,
+        layoutMode: 'free',
+        displayMode: 'graph',
+        characterCount: 2,
+        relationshipCount: 1
+      })
+
+      deck.vm.$emit('update:display-mode', 'list')
+      deck.vm.$emit('update:layout-mode', 'faction')
+      await flush()
+
+      expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
+      expect(deck.props('displayMode')).toBe('list')
+      expect(deck.props('layoutMode')).toBe('faction')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('fits and centers the graph through explicit workspace controls and the F shortcut', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        attachTo: document.body,
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+
+      deck.vm.$emit('select-character', 'aria')
+      await flush()
+      expect(relationshipGraphCenterOn).toHaveBeenCalledWith('aria')
+
+      deck.vm.$emit('fit')
+      await flush()
+      expect(relationshipGraphFit).toHaveBeenCalledTimes(1)
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+      await flush()
+      expect(relationshipGraphFit).toHaveBeenCalledTimes(2)
+
+      const input = document.createElement('input')
+      wrapper.element.append(input)
+      input.focus()
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'F', bubbles: true }))
+      await flush()
+      expect(relationshipGraphFit).toHaveBeenCalledTimes(2)
+
+      deck.vm.$emit('update:display-mode', 'list')
+      await flush()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
+      await flush()
+      expect(relationshipGraphFit).toHaveBeenCalledTimes(2)
+    } finally {
+      unregister()
+    }
+  })
 
   it('validates the API payload, projects the route unit and passes only projected data to the graph', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
@@ -604,7 +578,7 @@ describe('public work graph page', () => {
         'data-projection-unit': '2',
         'data-layout-mode': 'free'
       })
-      expect(wrapper.get('[data-spoiler-control]').attributes('data-unit')).toBe('2')
+      expect(wrapper.get('[data-control-deck]').attributes('data-unit')).toBe('2')
     } finally {
       unregister()
     }
@@ -643,32 +617,74 @@ describe('public work graph page', () => {
     }
   })
 
-  it('responds to toolbar filters, layout and character focus through typed events', async () => {
+  it('keeps selection separate from explicit character focus', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
       const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
-      const toolbar = wrapper.findComponent(quietStubs.GraphToolbar)
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
 
-      toolbar.vm.$emit('update:relationship-types', ['friend'])
+      deck.vm.$emit('update:relationship-types', ['friend'])
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-relationship-count')).toBe('1')
 
-      toolbar.vm.$emit('update:relationship-types', [])
-      toolbar.vm.$emit('update:layout-mode', 'free')
-      toolbar.vm.$emit('select-character', 'cato')
+      deck.vm.$emit('update:relationship-types', [])
+      deck.vm.$emit('update:layout-mode', 'free')
+      deck.vm.$emit('select-character', 'cato')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
-        'data-character-count': '2',
-        'data-relationship-count': '1',
+        'data-character-count': '3',
+        'data-relationship-count': '2',
+        'data-selected-key': 'cato',
         'data-layout-mode': 'free'
       })
 
-      toolbar.vm.$emit('clear-focus')
+      wrapper.findComponent(quietStubs.GraphDetailsDrawer).vm.$emit('focus-character', 'cato')
+      await flush()
+      expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
+        'data-character-count': '2',
+        'data-relationship-count': '1'
+      })
+
+      deck.vm.$emit('clear-focus')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-character-count')).toBe('3')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('opens details in a controlled slideover and closes without changing the graph projection', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      const slideover = wrapper.findComponent(quietStubs.USlideover)
+
+      expect(slideover.props('open')).toBe(false)
+      deck.vm.$emit('select-character', 'cato')
+      await flush()
+
+      expect(slideover.props('open')).toBe(true)
+      expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
+        'data-character-count': '3',
+        'data-relationship-count': '2',
+        'data-selected-key': 'cato'
+      })
+
+      slideover.vm.$emit('update:open', false)
+      await flush()
+      expect(slideover.props('open')).toBe(false)
+      expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
+        'data-character-count': '3',
+        'data-relationship-count': '2',
+        'data-selected-key': ''
+      })
     } finally {
       unregister()
     }
@@ -681,12 +697,12 @@ describe('public work graph page', () => {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
-      const toolbar = wrapper.findComponent(quietStubs.GraphToolbar)
-      toolbar.vm.$emit('select-character', 'cato')
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      deck.vm.$emit('select-character', 'cato')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
 
-      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      deck.vm.$emit('update:unit', 2)
       await flush()
 
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
@@ -703,9 +719,11 @@ describe('public work graph page', () => {
         global: { stubs: quietStubs }
       })
 
-      expect(wrapper.get('[data-view-graph]').attributes('aria-pressed')).toBe('true')
-      await wrapper.get('[data-view-list]').trigger('click')
-      expect(wrapper.get('[data-view-list]').attributes('aria-pressed')).toBe('true')
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      expect(deck.props('displayMode')).toBe('graph')
+      deck.vm.$emit('update:display-mode', 'list')
+      await flush()
+      expect(deck.props('displayMode')).toBe('list')
       expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
 
       wrapper.findComponent(quietStubs.GraphListFallback).vm.$emit('select', {
@@ -718,7 +736,7 @@ describe('public work graph page', () => {
         'data-expected-revision': 'revision-1'
       })
 
-      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      deck.vm.$emit('update:unit', 2)
       await flush()
       expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
     } finally {
@@ -755,13 +773,15 @@ describe('public work graph page', () => {
         route: '/works/stale-snapshot?unit=2',
         global: { stubs: quietStubs }
       })
-      wrapper.findComponent(quietStubs.GraphToolbar).vm.$emit('select-character', 'aria')
+      wrapper.findComponent(quietStubs.GraphControlDeck).vm.$emit('select-character', 'aria')
       await flush()
       const detail = wrapper.findComponent(quietStubs.GraphDetailsDrawer)
       expect(detail.props('expectedRevisionId')).toBe('revision-1')
 
       detail.vm.$emit('revision-stale', 'revision-1')
-      await vi.waitFor(() => expect(wrapper.text()).toContain('v2'))
+      await vi.waitFor(() => expect(
+        wrapper.findComponent(quietStubs.GraphControlDeck).props('revisionVersion')
+      ).toBe(2))
 
       expect(wrapper.find('[data-detail-stub]').exists()).toBe(false)
       expect(requestUrls).toEqual([
@@ -788,12 +808,13 @@ describe('public work graph page', () => {
         route: '/works/the-signal?unit=2',
         global: {
           stubs: {
-            SpoilerControl: quietStubs.SpoilerControl,
-            GraphToolbar: quietStubs.GraphToolbar
+            GraphControlDeck: quietStubs.GraphControlDeck,
+            USlideover: quietStubs.USlideover
           }
         }
       })
-      await wrapper.get('[data-view-list]').trigger('click')
+      wrapper.findComponent(quietStubs.GraphControlDeck).vm.$emit('update:display-mode', 'list')
+      await flush()
       const characterButton = wrapper.get('[data-character-key="aria"]')
       ;(characterButton.element as HTMLElement).focus()
       await characterButton.trigger('click')
@@ -822,7 +843,7 @@ describe('public work graph page', () => {
     }
   })
 
-  it('uses the active view switch as a safe focus fallback when projection removes the trigger', async () => {
+  it('uses the workspace canvas as a safe focus fallback when projection removes the trigger', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
       const wrapper = await trackedMountSuspended(WorkPage, {
@@ -830,7 +851,9 @@ describe('public work graph page', () => {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
-      await wrapper.get('[data-view-list]').trigger('click')
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      deck.vm.$emit('update:display-mode', 'list')
+      await flush()
       const list = wrapper.findComponent(quietStubs.GraphListFallback)
       const trigger = document.createElement('button')
       wrapper.element.append(trigger)
@@ -839,9 +862,9 @@ describe('public work graph page', () => {
       await flush()
       trigger.remove()
 
-      wrapper.findComponent(quietStubs.SpoilerControl).vm.$emit('update:unit', 2)
+      deck.vm.$emit('update:unit', 2)
       await vi.waitFor(() => expect(document.activeElement).toBe(
-        wrapper.get('[data-view-list]').element
+        wrapper.get('[data-workspace-canvas]').element
       ))
     } finally {
       unregister()
@@ -884,11 +907,10 @@ describe('public work graph page', () => {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
-      const toolbar = wrapper.findComponent(quietStubs.GraphToolbar)
-      toolbar.vm.$emit('select-character', 'cato')
+      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      deck.vm.$emit('select-character', 'cato')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
-      expect(wrapper.get('[data-graph-toolbar]').attributes('data-search')).toBe('Cato Rusk')
 
       await wrapper.vm.$router.push('/works/paper-city?unit=2')
       await vi.waitFor(() => {
@@ -897,7 +919,7 @@ describe('public work graph page', () => {
 
       expect(wrapper.text()).toContain('Paper City')
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
-      expect(wrapper.get('[data-graph-toolbar]').attributes('data-search')).toBe('')
+      expect(wrapper.findComponent(quietStubs.GraphControlDeck).props('revisionVersion')).toBe(2)
     } finally {
       unregisterA()
       unregisterB()
