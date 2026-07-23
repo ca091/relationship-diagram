@@ -9,6 +9,7 @@ Nuxt application code lives in `app/`: pages are under `app/pages/`, reusable UI
 Use TypeScript, Vue 3 Composition API, two-space indentation, and repository ESLint rules. Name Vue components in PascalCase (`RelationshipGraph.client.vue`), feature modules in kebab-case (`rate-limit.ts`), Vitest files `*.test.ts`, and Playwright files `*.spec.ts`. Keep HTTP handlers thin; place validation and transactional rules in feature services or repositories. Use Zod at external data boundaries.
 
 - 尽量使用 Tailwind CSS，避免在 `<style scoped>` 中写样式。
+- 字体族通常只在 `html`/`body` 全局声明一次；仅为具有明确特殊排版角色的元素覆盖字体。编写 Tailwind CSS 时优先利用父元素的字体、字号、字重和颜色继承，结合元素默认样式，避免重复或多余的 class 与 DOM 元素。
 - 尽量使用 Nuxt UI 组件，避免直接写原生 `<button>` 标签。
 
 ## Testing Guidelines

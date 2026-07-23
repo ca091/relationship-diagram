@@ -16,6 +16,8 @@ describe('application design system', () => {
     expect(css).toContain('--font-serif:')
     expect(css).toContain('--text-caption: 0.6875rem')
     expect(css).toContain('--text-display: clamp(')
+    expect(css).toMatch(/html, body \{[^}]*font-family: var\(--font-sans\)/s)
+    expect(css.match(/font-family:/g)).toHaveLength(1)
   })
 
   it('maps Nuxt UI semantic colors to the project palettes', async () => {
@@ -37,5 +39,22 @@ describe('application design system', () => {
     expect(graphLayout).toContain('h-dvh')
     expect(graphLayout).toContain('<slot')
     expect(workPage).toContain("layout: 'graph'")
+  })
+
+  it('keeps the public catalogue utility-first and uses Nuxt UI actions', async () => {
+    const cataloguePage = await readProjectFile('app/pages/index.vue')
+
+    expect(cataloguePage).not.toContain('<style scoped>')
+    expect(cataloguePage).not.toMatch(/<button(?:\s|>)/)
+    expect(cataloguePage).toContain('<UButton')
+    expect(cataloguePage).toContain('motion-reduce:animate-none')
+    expect(cataloguePage).toContain('<h3 class="font-serif')
+    expect(cataloguePage).not.toContain('<span class="font-serif')
+    expect(cataloguePage).not.toContain('<small class=')
+    expect(cataloguePage).not.toContain('<ol v-else class=')
+    expect(cataloguePage.match(/\bfont-(?:sans|serif|mono)\b/g)).toEqual([
+      'font-serif',
+      'font-serif'
+    ])
   })
 })

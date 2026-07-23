@@ -250,18 +250,18 @@ useSeoMeta({
 
     <div v-if="status === 'pending'" class="absolute inset-0 grid place-content-center gap-2 p-6 text-center" aria-live="polite">
       <UIcon name="i-lucide-loader-circle" class="mx-auto size-6 animate-spin text-celadon-600 motion-reduce:animate-none" />
-      <strong class="font-serif text-title">正在整理人物关系…</strong>
+      <strong class="text-title">正在整理人物关系…</strong>
       <span class="text-body text-mist-600">读取公开版本并核对剧透边界。</span>
     </div>
 
     <div v-else-if="notFound" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
-      <strong class="font-serif text-title">没有找到这部公开作品</strong>
+      <strong class="text-title">没有找到这部公开作品</strong>
       <span class="text-body text-mist-600">它可能尚未发布，或链接已经变更。</span>
       <UButton to="/" color="neutral" variant="outline">返回作品目录</UButton>
     </div>
 
     <div v-else-if="error || invalidPayload" class="absolute inset-0 grid place-content-center justify-items-center gap-2 p-6 text-center" role="alert">
-      <strong class="font-serif text-title">{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
+      <strong class="text-title">{{ invalidPayload ? '关系数据无法识别' : '关系图暂时无法读取' }}</strong>
       <span class="text-body text-mist-600">{{ invalidPayload ? '公开版本的数据格式不正确。' : '请检查网络后重试。' }}</span>
       <UButton color="neutral" variant="outline" @click="refresh()">重新读取关系图</UButton>
     </div>
@@ -294,7 +294,7 @@ useSeoMeta({
             v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
             class="absolute left-1/2 top-1/2 grid w-[min(90%,24rem)] -translate-x-1/2 -translate-y-1/2 justify-items-center gap-2 border border-mist-300 bg-mist-50/95 p-5 text-center shadow-xl"
         >
-          <strong class="font-serif text-title">当前筛选没有可显示的人物</strong>
+          <strong class="text-title">当前筛选没有可显示的人物</strong>
           <span class="text-ui text-mist-600">清除人物聚焦或筛选条件后再看。</span>
           <UButton v-if="view.state.focusCharacterKey" size="sm" variant="soft" @click="clearFocus">清除人物聚焦</UButton>
         </div>
