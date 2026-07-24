@@ -42,6 +42,31 @@ describe('work-graph-data repository skill', () => {
     expect(researchPolicy).toMatch(/evidence/i)
   })
 
+  it('requires a semantic completeness audit before snapshot validation', async () => {
+    const [skill, completenessAudit, auditScript, exampleLedger] = await Promise.all([
+      readSkillFile('SKILL.md'),
+      readSkillFile('references/completeness-audit.md'),
+      readSkillFile('scripts/audit-snapshot.mjs'),
+      readSkillFile('assets/example-coverage-ledger.json')
+    ])
+
+    expect(skill).toContain('references/completeness-audit.md')
+    expect(skill).toContain('scripts/audit-snapshot.mjs')
+    expect(skill).toMatch(/completeness audit/i)
+    expect(completenessAudit).toMatch(/character candidate ledger/i)
+    expect(completenessAudit).toMatch(/relationship candidate matrix/i)
+    expect(completenessAudit).toMatch(/isolated|degree/i)
+    expect(completenessAudit).toMatch(/excluded|exclusion/i)
+    expect(completenessAudit).toMatch(/schema validation.*completeness/i)
+    expect(auditScript).toContain("'structural-only'")
+    expect(auditScript).toContain('unreviewedImportanceThreePairs')
+    expect(auditScript).toContain('unreviewedSummaryMentionPairs')
+    expect(auditScript).toContain('isolatedCharactersWithoutReview')
+    expect(JSON.parse(exampleLedger)).toMatchObject({
+      characterCandidates: [{ reviewedLowDegree: true }]
+    })
+  })
+
   it('documents write safeguards, temporary-file cleanup, and forbidden shortcuts', async () => {
     const skill = await readSkillFile('SKILL.md')
 

@@ -9,7 +9,7 @@ description: Use when a relationship-diagram repository task involves researchin
 
 Produce source-backed domain snapshots through the deterministic `graph:data` CLI. The Skill owns research and synthesis; the application owns validation, persistence, public projection, and rendering.
 
-Read [snapshot-contract.md](references/snapshot-contract.md) before generating data and [research-policy.md](references/research-policy.md) before browsing.
+Read [snapshot-contract.md](references/snapshot-contract.md) before generating data, [research-policy.md](references/research-policy.md) before browsing, and [completeness-audit.md](references/completeness-audit.md) before claiming a create or update is complete.
 
 ## Invocation
 
@@ -23,16 +23,18 @@ A one-sentence request is sufficient when it states the operation and identifies
    `pnpm graph:data get --slug <slug> --out <temporary-path>/current.json` and, when useful, `pnpm graph:data versions --slug <slug>`.
 4. Create a bounded workspace with `work_graph_tmp_dir="$(mktemp -d)"`. Keep generated JSON only there; never commit it.
 5. Browse primary or reputable sources. Record short excerpts and connect character and relationship claims through `evidence`.
-6. Generate one complete snapshot. On update, preserve existing stable keys and intentional order, merge requested changes, and remove data only when requested. Never send a partial patch.
-7. Validate before any write:
+6. Build the semantic completeness inputs from `references/completeness-audit.md`. Keep temporary character and relationship candidate ledgers, review every importance-3 pair, make a chronological event pass, and record material exclusions instead of silently dropping candidates. Source co-occurrence discovers candidates but does not prove a relationship.
+7. Generate one complete snapshot. On update, preserve existing stable keys and intentional order, merge requested changes, and remove data only when requested. Never send a partial patch. For a targeted correction, re-audit the touched characters, their one-hop neighbours, and the source passages used by the change.
+8. Run `scripts/audit-snapshot.mjs` against the generated snapshot and temporary coverage ledger. Resolve ledger mismatches, unreviewed pairs, isolated characters, and suspiciously low-degree core characters before continuing.
+9. Validate before any write:
    `pnpm graph:data validate --file <temporary-path>/snapshot.json`.
-   Review its slug, counts, evidence counts, and SHA-256.
-8. Write only after the target and summary are clear:
+   Review its slug, counts, evidence counts, and SHA-256. Schema validity is necessary but does not replace the semantic completeness audit.
+10. Write only after the target and summary are clear. Include candidate exclusions, unresolved uncertainty, and completeness-audit warnings in the summary:
    - Create: `pnpm graph:data create --file <temporary-path>/snapshot.json`
    - Update: `pnpm graph:data update --slug <slug> --file <temporary-path>/snapshot.json`
    - Remote create/update: show the target and summary, obtain confirmation, then add `--confirm-write`.
-9. Re-read with `pnpm graph:data get --slug <slug> --out <temporary-path>/saved.json`. Fetch `/api/works/<slug>/graph`, validate it as `WorkGraphDTO`, and verify the public graph has the expected character and relationship counts without `sources` or `evidence`.
-10. Delete the exact temporary directory after success. Preserve and print its path after failure.
+11. Re-read with `pnpm graph:data get --slug <slug> --out <temporary-path>/saved.json`. Fetch `/api/works/<slug>/graph`, validate it as `WorkGraphDTO`, and verify the public graph has the expected character and relationship counts without `sources` or `evidence`.
+12. Delete the exact temporary directory after success. Preserve and print its path after failure.
 
 ## Command Reference
 
@@ -58,6 +60,8 @@ A one-sentence request is sufficient when it states the operation and identifies
 ## Common Mistakes
 
 - Resolve similarly named works/adaptations before research.
+- Treat “complete” as a bounded, audited claim. A schema-valid graph can still omit a character or relationship that was never proposed.
+- Do not jump directly from a character list to a snapshot. Keep candidate and exclusion ledgers, make a chronological event pass, and inspect graph anomalies first.
 - Retain keys when display names change; renaming breaks layouts and continuity.
 - Submit the full snapshot; partial JSON is destructive on update.
 - Schema validity does not prove rendering; verify the public graph.

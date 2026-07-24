@@ -1,0 +1,27 @@
+{
+  "characterCandidates": [
+    {
+      "key": "aria",
+      "disposition": "include",
+      "reason": "Main protagonist",
+      "sourceKeys": ["source-archive"],
+      "reviewedLowDegree": true
+    },
+    {
+      "key": "borin",
+      "disposition": "include",
+      "reason": "Recurring ally and relationship endpoint",
+      "sourceKeys": ["source-archive"]
+    }
+  ],
+  "relationshipCandidates": [
+    {
+      "sourceCharacterKey": "aria",
+      "targetCharacterKey": "borin",
+      "relationshipKey": "aria:friend:borin",
+      "disposition": "include",
+      "reason": "The guide explicitly identifies them as friends",
+      "sourceKeys": ["source-archive"]
+    }
+  ]
+}
