@@ -24,11 +24,11 @@
     "cytoscape": "^3.34.0",
     "drizzle-orm": "^0.45.2",
     "eslint": "^10.7.0",
-    "nuxt": "^4.4.8",
+    "nuxt": "^4.5.0",
     "postgres": "^3.4.9",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
-    "vue": "^3.5.39",
+    "vue": "^3.5.40",
     "vue-router": "^5.1.0",
     "zod": "^4.4.3"
   },
