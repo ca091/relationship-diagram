@@ -27,7 +27,7 @@ A named group used as a Character's primary affiliation within the selected Work
 _Avoid_: Cluster, compound node
 
 **Relationship**:
-A source-backed connection between two Characters, with a kind, direction, strength, disclosure point, and optional period of activity.
+A source-backed connection between two Characters, with a type, direction, strength, disclosure point, and optional period of activity. Supported types are Family, Romance, Friend, Enemy, Mentor, Loyalty, Control, and Other.
 _Avoid_: Edge, link
 
 **Introduction Unit**:
@@ -70,10 +70,24 @@ _Avoid_: Revision, release
 The Snapshot Version that represents the Work's current public truth. There is no separate draft or publication state.
 _Avoid_: Published revision, draft
 
+**Revision Reference**:
+The public `{ id, version }` reference to the Current Snapshot. It is used in `WorkGraphDTO`, detail responses, and strong ETags so clients can reject cross-version detail reads.
+_Avoid_: Draft version, mutable revision
+
 **Public Graph**:
-The reader-facing graph derived from the Current Snapshot without research provenance.
+The reader-facing `WorkGraphDTO` derived from the Current Snapshot without Sources or Evidence Links. The current public contract uses `schemaVersion: 2`; this version is independent from the private Work Snapshot contract version.
 _Avoid_: Work Snapshot
 
 **Graph View**:
 The visible portion of a Public Graph after applying the spoiler mode, Progress Boundary, filters, and optional Character focus.
 _Avoid_: Snapshot, stored graph
+
+## Contract Boundaries
+
+**Private Snapshot Contract**:
+The `WorkSnapshotInput` accepted by the Skill, CLI and protected content API. The current contract uses `schemaVersion: 1` and contains Work metadata, Factions, Characters, Relationships, Sources, Evidence Links and optional layouts.
+_Avoid_: Public Graph, Cytoscape elements
+
+**Graph Layout**:
+Optional saved Character positions for Faction or Free layout mode. Layout data is part of a Work Snapshot but remains domain-level coordinates rather than Cytoscape element definitions.
+_Avoid_: Compound node, Cytoscape stylesheet

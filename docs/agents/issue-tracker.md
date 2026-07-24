@@ -1,48 +1,55 @@
-# Issue tracker: GitHub
+# Issue Tracker: GitHub
 
-Issues and PRDs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and PRDs for this repository live in GitHub Issues at `ca091/relationship-diagram`. Inside the clone, `gh` infers the repository from `origin`; outside it, pass `--repo ca091/relationship-diagram`.
 
-## Conventions
+## Read Before Mutating
 
-- **Create an issue**: `gh issue create --title "..." --body "..."`. Use a heredoc for multi-line bodies.
-- **Read an issue**: `gh issue view <number> --comments`, filtering comments by `jq` and also fetching labels.
-- **List issues**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with appropriate `--label` and `--state` filters.
-- **Comment on an issue**: `gh issue comment <number> --body "..."`
-- **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
-- **Close**: `gh issue close <number> --comment "..."`
-
-Infer the repository from `git remote -v`; `gh` does this automatically inside the clone.
-
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.**
-
-When enabled, PRs use the same labels and states as issues:
-
-- **Read a PR**: `gh pr view <number> --comments` and `gh pr diff <number>`.
-- **List external PRs**: use `gh pr list` and retain contributors whose association is `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR`, or `NONE`.
-- **Comment, label, or close**: use `gh pr comment`, `gh pr edit`, and `gh pr close`.
-
-GitHub shares one number space across issues and PRs. Resolve an ambiguous `#42` with `gh pr view 42`, then fall back to `gh issue view 42`.
-
-## Skill operations
-
-When a skill says “publish to the issue tracker,” create a GitHub issue.
-
-When a skill says “fetch the relevant ticket,” run:
+Use read-only commands to resolve the exact issue or pull request before commenting, labelling, closing or editing it:
 
 ```bash
 gh issue view <number> --comments
+gh issue list --state open --json number,title,labels,assignees
+gh pr view <number> --comments
+gh pr diff <number>
 ```
 
-## Wayfinding operations
+GitHub issues and pull requests share one number space. For an ambiguous `#42`, try `gh pr view 42` and then `gh issue view 42`.
 
-The map is one issue with child issues as tickets.
+## Issue Operations
 
-- **Map**: label it `wayfinder:map` and store Notes, Decisions-so-far, and Fog in its body.
-- **Child ticket**: create a GitHub sub-issue. If sub-issues are unavailable, link it through a task list and add `Part of #<map>` to the child.
-- **Ticket type**: use `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling`, or `wayfinder:task`.
-- **Blocking**: prefer GitHub native issue dependencies. If unavailable, add `Blocked by: #<n>` to the child.
-- **Frontier**: choose the first open, unblocked, unassigned child in map order.
-- **Claim**: `gh issue edit <n> --add-assignee @me`.
-- **Resolve**: comment with the result, close the issue, and append its context pointer to the map’s Decisions-so-far.
+```bash
+gh issue create --title "..." --body "..."
+gh issue comment <number> --body "..."
+gh issue edit <number> --add-label "..."
+gh issue edit <number> --remove-label "..."
+gh issue close <number> --comment "..."
+```
+
+Use a temporary body file or another shell-safe mechanism for long Markdown. Never expose tokens, environment secrets or private research material in an issue.
+
+## Pull Requests
+
+Pull requests are an implementation/review surface, not the primary PRD intake surface. Use Issues for new product requirements, then link the implementing pull request.
+
+```bash
+gh pr list --state open
+gh pr comment <number> --body "..."
+gh pr edit <number> --add-label "..."
+gh pr close <number> --comment "..."
+```
+
+## Labels
+
+The repository currently exposes GitHub's default labels rather than custom `needs-triage`, `needs-info`, `ready-for-agent` and `ready-for-human` labels. Always run `gh label list` before applying a label and follow [triage-labels.md](triage-labels.md). Do not create or rename labels unless the user explicitly requests repository administration.
+
+## Agent Workflows
+
+When a Skill says “publish to the issue tracker,” create or update a GitHub Issue. When it says “fetch the relevant ticket,” read the issue body, comments, labels and assignees before acting.
+
+For a multi-issue work map:
+
+- mark the parent issue clearly in its title/body because no custom wayfinder labels currently exist;
+- use GitHub sub-issues when available, otherwise link children with a task list;
+- record `Part of #<map>` and `Blocked by: #<n>` in child bodies when native relations are unavailable;
+- claim work with `gh issue edit <n> --add-assignee @me` only when assignment is authorized;
+- close a resolved child with a result comment and update the parent checklist.

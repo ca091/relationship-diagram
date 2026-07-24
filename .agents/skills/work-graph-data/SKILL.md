@@ -11,6 +11,10 @@ Produce source-backed domain snapshots through the deterministic `graph:data` CL
 
 Read [snapshot-contract.md](references/snapshot-contract.md) before generating data and [research-policy.md](references/research-policy.md) before browsing.
 
+## Invocation
+
+A one-sentence request is sufficient when it states the operation and identifies the work or adaptation, for example: `$work-graph-data 创建古龙小说原著《绝代双骄》的完整关系图数据。` Do not require the user to restate this Skill's workflow, schema fields, CLI commands, unit count, or evidence policy. Research details that can be established safely; ask only for identity, scope, spoiler, or write-target choices that remain materially ambiguous.
+
 ## Workflow
 
 1. Identify the exact work or adaptation: medium, year, edition/season, unit type/count, scope, and spoiler boundary. Ask only for identity or scope details that cannot be established safely.

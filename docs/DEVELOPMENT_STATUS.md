@@ -1,57 +1,72 @@
 # Development Status
 
-Updated: 2026-07-23
+Audited against the repository on 2026-07-23.
 
-## Current Milestone
+## Summary
 
-The Skill-driven snapshot workflow is functionally complete. The repository-local Skill researches a specific work or adaptation and generates a source-backed full snapshot; the deterministic CLI validates and calls the protected content API; the public application projects the current JSONB snapshot into `WorkGraphDTO` and renders it with Cytoscape.
+The Skill-driven content pipeline and public relationship-graph application are implemented. A repository Skill produces source-backed complete snapshots, the `graph:data` CLI validates and writes them through the protected content API, PostgreSQL stores immutable versions, and the public application projects the current snapshot into a spoiler-aware `WorkGraphDTO`.
 
-The private `WorkSnapshotInput` contract, two-table JSONB baseline, atomic version repository, protected content API, `graph:data` CLI, repository Skill, and real browser closure are complete. Both loopback databases use the clean migration baseline.
+The application builds and typechecks, but the complete automated test suite is not currently green. Recent UI refactors removed or changed elements that several Vitest and Playwright assertions still expect. This file records the observed state rather than historical completion claims.
 
-The public work page now uses a dedicated full-viewport graph layout without a masthead. Its transparent, borderless, icon-first toolbar omits the repeated work title and keeps progress, visible counts, spoiler boundary, layout, semantic-list switch, fit action, and character/faction/relationship exploration directly available. Character and relationship selection opens a controlled Nuxt UI Slideover without implicitly changing focus projection; explicit character focus remains available in the detail record. Cytoscape responds to container resize, and `F` fits the visible graph unless an editable control has focus.
+## Implemented Capabilities
 
-## Capability Matrix
+| Area | Current implementation |
+| --- | --- |
+| Public catalogue | API-backed work list, title search, empty/error/retry states and links to `/works/:slug` |
+| Graph workspace | Full-viewport graph layout with overlay command rail and route-safe back control |
+| Spoiler boundary | Chapter/episode slider and number input, persisted progress, explicit full-view confirmation |
+| Exploration | Character dropdown search, faction and relationship checkbox popovers, graph/list switch |
+| Layout | Faction and free modes, saved positions when complete, automatic CoSE fallback, keyboard `F` fit |
+| Details | Revision-bound character and relationship Slideover records with focus restoration |
+| Snapshot contract | Zod-validated `WorkSnapshotInput` V1 with stable keys, provenance, evidence, optional layouts and size/depth limits |
+| Public contract | `WorkGraphDTO` V2 with private provenance removed and strong revision ETags |
+| Persistence | PostgreSQL `works` plus immutable `work_snapshots`, current pointer and configurable retention |
+| Content operations | Atomic create/update/delete, canonical content hash no-op, version history and ETag preconditions |
+| Content API | Bearer-key-protected CRUD with no-store responses and delete confirmation |
+| CLI | `validate`, `list`, `get`, `create`, `update`, `versions`, `delete`, local/remote write guards |
+| Repository Skill | Work/adaptation disambiguation, source and evidence policy, complete-snapshot updates and public verification |
+| E2E safety | Dedicated loopback `relationship_diagram_test`, automatic migration and fixture cleanup |
 
-| Area | Status | Evidence |
-| --- | --- | --- |
-| Public catalogue and graph | Complete | Full-screen workspace, transparent icon-first toolbar, always-visible exploration, current snapshot projection, spoiler controls, Slideover details, ETags, semantic list, responsive Cytoscape |
-| Snapshot contract | Complete | Stable keys, references, sources, evidence, URL/text safety, byte/depth limits |
-| JSONB database baseline | Complete | Two tables, immutable version rows, current pointer, cascade deletion |
-| Public JSONB repository | Complete | Current snapshot join and private-to-public DTO mapper |
-| Atomic content operations | Complete | Create, canonical hash no-op, replace, retention, history, permanent delete |
-| Protected content API | Complete | Bearer key, 1 MiB/depth/schema checks, exact ETag and delete confirmation |
-| `graph:data` CLI | Complete | Validate/list/get/create/update/delete/versions, `.env` precedence, remote-write and delete guards |
-| Repository Codex Skill | Complete | Adaptation disambiguation, research/evidence policy, stable-key updates, temporary-file and write safeguards |
-| Browser closure | Complete | CLI V1 create → Cytoscape 3/2 → V2 update 4/3 + new ETag → permanent delete |
-| Real-work Skill smoke | Complete | *Pride and Prejudice* V1 → public DTO 8 characters/10 relationships → real Cytoscape 8/10 |
+## Current Quality Gates
 
-## Verification Evidence
+Commands were run locally on 2026-07-23:
 
-- Legacy removal slice: ESLint passed; 5 public test files and 73 tests passed; Nuxt typecheck passed.
-- Snapshot contract slice: 14 contract tests passed; 40 related graph tests passed.
-- Database slice: migration applied to both loopback databases; `content-schema.test.ts` passed 2/2.
-- Public JSONB slice: 6 focused files and 64 tests passed; Nuxt typecheck passed.
-- Atomic repository slice: 3 focused files and 11 tests passed; Nuxt typecheck passed.
-- Protected API slice: targeted ESLint passed; 3 focused files and 23 tests passed; Nuxt typecheck passed.
-- CLI slice: targeted ESLint passed; 23 CLI/schema tests passed; Nuxt typecheck and real fixture validation passed.
-- Browser closure slice: 39 component/page tests passed; desktop Chromium CRUD/render and existing public scenarios passed 3/3; targeted ESLint and Nuxt typecheck passed.
-- Skill slice: the package test failed against the absent package, then 18 Skill/Schema tests passed; the example asset passed `graph:data validate`.
-- Real-work smoke: the Skill produced 5 factions, 8 characters, 10 relationships, 4 sources, and 18 evidence links; public Schema validation passed without private fields; the browser reported 8 Cytoscape nodes, 10 edges, and a non-zero canvas.
-- Final gates: ESLint passed; Nuxt typecheck passed; all 18 Vitest files and 148 tests passed; the production build completed; Playwright passed 7 scenarios with 2 intentional non-desktop CRUD skips.
-- Parallel database tests now select only fixture-owned IDs/slugs, so an unrelated concurrent fixture cannot pollute catalogue assertions.
-- Dependency audit removed unused Nuxt Image/SEO modules and optional peer installations. Tiptap remains only as an internal dependency shipped by the actively used Nuxt UI 4.10 package.
-- Full-screen workspace slice: targeted ESLint passed; Nuxt typecheck passed; 6 focused files and 69 tests passed, covering theme tokens, fit/center, ResizeObserver, selection/focus separation, control deck, Slideover closure, and `F` shortcut guards.
-- Full-screen workspace final gates: ESLint and Nuxt typecheck passed; all 20 Vitest files and 156 tests passed; the production build completed; Playwright passed 7 scenarios with 2 intentional non-desktop CRUD skips. Desktop browser inspection also verified the live 4-node/2-edge graph, control-deck expansion, labelled progress slider, Slideover focus restoration, and `F` shortcut without console errors.
-- Compact toolbar slice: removed the masthead and kept brief information, reading boundary, display controls, and content exploration permanently available without reflowing the graph workspace.
-- Icon-first toolbar slice: removed the repeated title, module headings, disclosure state, container surfaces, control backgrounds, borders, and shadows. Progress/count state, spoiler controls, display/layout actions, fit shortcut, and all exploration controls now share a wrapping command rail with accessible names, tooltips, and keyboard focus states.
-- Icon-first toolbar final gates: full ESLint and Nuxt typecheck passed; all 20 Vitest files and 158 tests passed; the production build completed; Playwright passed 7 desktop/tablet/mobile scenarios with 2 intentional non-desktop CRUD skips. Live browser inspection measured a 28px desktop rail and confirmed transparent backgrounds, 0px borders, no container shadows, always-visible exploration, and an omitted visible work title.
+| Command | Result |
+| --- | --- |
+| `pnpm lint` | Pass |
+| `pnpm typecheck` | Pass |
+| `pnpm build` | Pass; only upstream sourcemap/pure-annotation warnings |
+| `pnpm test` | Fail: 17 files pass, 3 fail; 156 tests pass, 8 fail |
+| `pnpm test:e2e` | Fail: 3 pass, 7 fail, 2 skip across 12 project cases |
 
-## Current Database State
+### Known Vitest Drift
 
-The development database contains the source-backed `pride-and-prejudice` V1 created by the live Skill smoke. The isolated E2E database retains no test fixture after teardown. The baseline is `drizzle/0000_content_snapshots.sql`.
+- `tests/setup/design-system.test.ts` still expects the global font declaration on `html, body` and catalogue `font-serif` classes, while the current source declares the font on `:root` and no longer applies those title classes.
+- `tests/nuxt/graph-control-deck.test.ts` still expects the removed toolbar fit control and the previous `w-36` slider width; the current toolbar uses keyboard `F` and a `w-24` slider.
+- `tests/nuxt/public-graph-page.test.ts` still expects hidden or visible work headings that the current masthead-free page does not render.
 
-## Completion State
+### Known Playwright Drift
 
-The approved architecture adjustment is complete. Future content creation and updates should run through the repository Skill and `graph:data`; contract or rendering changes must update the Skill references and browser closure together.
+- The desktop CRUD loop and catalogue/detail scenario expect a level-one work heading that is absent from the current page.
+- Catalogue/detail and missing-work heading assertions fail in desktop, tablet and mobile projects for the same reason.
+- Reading-progress behavior still passes in all three viewport projects.
+- CRUD is intentionally skipped outside the desktop project.
 
-See the [data design](superpowers/specs/2026-07-22-skill-driven-graph-data-design.md), [full-screen workspace design](superpowers/specs/2026-07-23-fullscreen-graph-workspace-design.md), [compact toolbar design](superpowers/specs/2026-07-23-compact-graph-toolbar-design.md), and [workspace implementation plan](superpowers/plans/2026-07-23-fullscreen-graph-workspace-plan.md).
+These failures are documentation of current divergence, not approval of the behavior. The UI implementation and tests need an explicit product/accessibility decision before either side is changed.
+
+## Current Data and Deployment Assumptions
+
+- The repository does not guarantee any particular work exists in a developer's database. A clean database has an empty public catalogue.
+- The only checked-in migration baseline is `drizzle/0000_content_snapshots.sql`.
+- The application targets the Nitro `node-server` preset by default.
+- PostgreSQL is external to the repository; there is no checked-in Docker Compose configuration.
+- The project has no user authentication or browser management interface. Content writes require `RELATIONSHIP_API_KEY` and are expected to come from the Skill/CLI workflow.
+
+## Next Maintenance Work
+
+1. Decide whether `/works/:slug` should restore an `sr-only` level-one heading for accessibility while keeping the visible masthead removed.
+2. Align GraphControlDeck and design-system tests with the accepted UI and typography rules.
+3. Rerun Vitest and Playwright, then update only the quality-gate table above.
+4. Keep snapshot-contract, Skill references and public rendering tests synchronized whenever graph data fields change.
+
+See [README](../README.md), [domain vocabulary](../CONTEXT.md), the [content-production ADR](adr/0001-skill-driven-content-production.md), and the [first-use Skill guide](creating-work-graph-data.md).

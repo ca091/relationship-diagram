@@ -1,41 +1,62 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+<!-- CODEGRAPH_START -->
+## CodeGraph
 
-Nuxt application code lives in `app/`: pages are under `app/pages/`, reusable UI under `app/components/`, and domain-facing client logic under `app/features/`. Server routes, repositories, authentication, and database utilities live in `server/`. PostgreSQL schemas are defined in `server/database/`, with generated migrations in `drizzle/`. Tests mirror responsibilities: `tests/unit/`, `tests/integration/`, `tests/nuxt/`, `tests/performance/`, and Playwright scenarios in `tests/e2e/`.
+This repository is indexed in `.codegraph/`. Use `codegraph explore "<question or symbols>"` before `rg`, `find`, or broad file reads when locating or understanding code. Fall back to normal search only after CodeGraph has established the relevant symbols and call paths.
+<!-- CODEGRAPH_END -->
 
-## Coding Style & Naming Conventions
+## Project Structure
 
-Use TypeScript, Vue 3 Composition API, two-space indentation, and repository ESLint rules. Name Vue components in PascalCase (`RelationshipGraph.client.vue`), feature modules in kebab-case (`rate-limit.ts`), Vitest files `*.test.ts`, and Playwright files `*.spec.ts`. Keep HTTP handlers thin; place validation and transactional rules in feature services or repositories. Use Zod at external data boundaries.
+- `app/pages/` contains the public catalogue and `/works/[slug]` workspace.
+- `app/components/relationship/` contains the Nuxt UI controls, Cytoscape canvas, semantic list and detail drawer.
+- `app/features/graph/` owns snapshot/public schemas, projection, selection and Cytoscape adaptation.
+- `server/api/works/` exposes public read-only endpoints.
+- `server/api/content/works/` exposes Bearer-key-protected full-snapshot CRUD endpoints.
+- `server/features/` owns repositories, versioning, public DTO mapping and content hashes.
+- `server/database/` and `drizzle/` contain the PostgreSQL Schema and generated migration baseline.
+- `scripts/graph-data/` implements the deterministic `graph:data` CLI.
+- `.agents/skills/work-graph-data/` owns researched content production policy and examples.
+- `tests/` is split into `unit`, `integration`, `nuxt`, `performance`, `setup` and Playwright `e2e` suites.
+
+Current gate results and known test drift are recorded in `docs/DEVELOPMENT_STATUS.md`; do not claim the full suite is green without rerunning it.
+
+## Coding Style
+
+Use TypeScript, Vue 3 Composition API, two-space indentation and repository ESLint rules. Name Vue components in PascalCase (`RelationshipGraph.client.vue`), feature modules in kebab-case, Vitest files `*.test.ts` and Playwright files `*.spec.ts`.
+
+Keep HTTP handlers thin. Put validation, transaction and projection rules in schemas, repositories or feature modules. Validate every external boundary with Zod.
 
 - 尽量使用 Tailwind CSS，避免在 `<style scoped>` 中写样式。
 - 字体族通常只在 `html`/`body` 全局声明一次；仅为具有明确特殊排版角色的元素覆盖字体。编写 Tailwind CSS 时优先利用父元素的字体、字号、字重和颜色继承，结合元素默认样式，避免重复或多余的 class 与 DOM 元素。
 - 尽量使用 Nuxt UI 组件，避免直接写原生 `<button>` 标签。
 
-## Testing Guidelines
+## Testing
 
-Write a failing regression test before changing behavior. Use the isolated `relationship_diagram_test` database for database tests; never point destructive fixtures at development or remote databases. Run focused tests while iterating, then `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm test:e2e` before handoff.
+Write a failing regression test before changing behavior. Use the isolated `relationship_diagram_test` database for database tests and E2E; never point destructive fixtures at development or remote databases. E2E startup intentionally rejects non-loopback hosts and database names other than `relationship_diagram_test`.
 
-## Commit & Pull Request Guidelines
+Run focused tests while iterating. Before handoff, run the applicable quality gates and report failures accurately; do not rewrite unrelated failing tests merely to make a documentation or isolated change appear green.
 
-History follows Conventional Commits, for example `feat(auth): add single-administrator sessions` and `fix(graph): recover from lazy-load failures`. Keep commits scoped and imperative. Pull requests should explain user-visible behavior, database migrations, security implications, and verification commands; link the relevant issue or plan and include screenshots for UI changes.
+## Content Data
 
-## Security & Configuration
+Create and update real works through `$work-graph-data` and `graph:data`. Do not hand-write HTTP mutations, access the database directly, commit generated snapshots, or generate Cytoscape-specific data.
 
-Copy `.env.example`; never commit real secrets. Public sign-up is disabled. Enable `AUTH_TRUST_X_FORWARDED_FOR` only behind a proxy that overwrites and sanitizes that header. Require server-side `requireAdmin()` checks for management APIs; client middleware is navigation assistance only.
+Updates replace the complete snapshot. Preserve stable keys, unaffected entities, sources, evidence, layouts and intentional order. Remote create/update requires `--confirm-write`; deletion requires explicit user intent and an exact `--confirm <slug>`.
 
-## Agent skills
+## Security and Configuration
 
-### Issue tracker
+Copy `.env.example` and never commit real secrets. The application currently has no user authentication, public sign-up or administrator UI. Public routes are read-only; every `/api/content/works` route requires `RELATIONSHIP_API_KEY` as a Bearer token.
 
-Issues and PRDs are tracked in GitHub Issues for `ca091/relationship-diagram`. See `docs/agents/issue-tracker.md`.
+Use `RELATIONSHIP_API_BASE_URL` only for the CLI target. Do not put credentials in URLs, snapshots, source records, prompts or logs. Respect `If-Match`/ETag preconditions rather than bypassing concurrency checks.
 
-### Triage labels
+## Commits and Pull Requests
 
-Use the five default triage labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+Use Conventional Commits, for example `feat(graph): add relationship filtering` or `docs(skill): clarify first-use prompts`. Keep commits scoped and imperative. Pull requests should describe user-visible behavior, database or security implications and the exact verification commands run; include screenshots for visible UI changes.
 
-### Domain docs
+## Agent Documentation
 
-This is a single-context repository using root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+- Issues and PRDs use GitHub Issues for `ca091/relationship-diagram`; see `docs/agents/issue-tracker.md`.
+- The repository currently has GitHub's default labels rather than the five canonical agent triage labels; see `docs/agents/triage-labels.md` and verify with `gh label list` before applying labels.
+- Domain vocabulary lives in root `CONTEXT.md`; architecture decisions live in `docs/adr/`; see `docs/agents/domain.md`.
 
 ## 禁用 superpowers skills

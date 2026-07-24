@@ -4,6 +4,8 @@
 
 Disambiguate title, creator, medium, release year, edition/adaptation, season or volume, and unit count before collecting relationships. State the selected scope. If sources disagree on chapter/episode boundaries or the user requests an unsupported scope, pause rather than guess.
 
+The user does not need to supply every field in the initial prompt. Resolve omitted details from reliable sources when there is one safe interpretation; ask a focused question only when different interpretations would materially change the snapshot.
+
 ## Source selection
 
 Prefer sources in this order:

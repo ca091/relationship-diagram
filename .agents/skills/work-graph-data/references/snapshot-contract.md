@@ -2,6 +2,8 @@
 
 Use `.agents/skills/work-graph-data/assets/example-snapshot.json` as a structural example and `app/features/graph/work-snapshot.schema.ts` as the executable authority. The CLI normalizes a missing `layouts` value to `{}`.
 
+The current parser accepts at most 1 MiB of JSON and a maximum nesting depth of 20. Schema collection limits are 100 factions, 200 characters, 2,000 relationships, 2,000 sources, and 5,000 evidence links. These limits are validation boundaries, not content targets; include only source-backed entities that serve the selected scope.
+
 ## Top-level fields
 
 | Field | Rules |
