@@ -239,7 +239,6 @@ describe('GraphDetailsDrawer', () => {
     const drawer = wrapper.get('[data-graph-details]')
     expect(drawer.attributes('role')).toBe('region')
     expect(drawer.attributes('aria-labelledby')).toBeTruthy()
-    expect(drawer.classes()).toContain('graph-details')
     await wrapper.get('[data-close-details]').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
   })

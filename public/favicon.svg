@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>人物关系图</title>
+  <path d="M32 11 12 51M32 11l20 40" fill="none" stroke="#3b8d76" stroke-width="7" stroke-linecap="round"/>
+  <path d="M12 51h40" fill="none" stroke="#b45c45" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="32" cy="11" r="8" fill="#12201b"/>
+  <circle cx="12" cy="51" r="8" fill="#257b68"/>
+  <circle cx="52" cy="51" r="8" fill="#257b68"/>
+</svg>

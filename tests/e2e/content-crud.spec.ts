@@ -39,7 +39,7 @@ test('CLI create, update and delete closes the real Cytoscape loop', async ({ pa
   expect(created.stdout).toContain('created slug=the-signal version=1')
 
   await page.goto(`/works/${slug}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'The Signal' })).toBeVisible()
+  await expect(page).toHaveTitle(/The Signal/)
   const graph = page.locator('[data-relationship-graph]')
   await showFullGraph(page)
   await expect(graph).toHaveAttribute('data-node-count', '3')

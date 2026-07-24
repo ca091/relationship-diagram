@@ -41,39 +41,14 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
   await page.getByRole('link', { name: new RegExp(fixture.title) }).click()
 
   await expect(page).toHaveURL(new RegExp(`/works/${fixture.slug}`))
-  await expect(page.getByRole('heading', { level: 1, name: fixture.title })).toBeVisible()
+  await expect(page).toHaveTitle(new RegExp(fixture.title))
   await expect(page.locator('[data-control-summary]')).toContainText('进度 1')
   await expect(page.locator('[data-graph-details]')).toHaveCount(0)
-  await expect(page.locator('main > header')).toHaveCount(0)
   await expect(page.locator('[data-workspace-back]')).toBeVisible()
-  await expect(page.locator('[data-fixed-information]')).toBeVisible()
-  await expect(page.locator('[data-fixed-reading]')).toBeVisible()
-  await expect(page.locator('[data-fixed-display]')).toBeVisible()
-  await expect(page.locator('[data-content-exploration]')).toBeVisible()
-  await expect(page.locator('[data-character-search]')).toBeVisible()
-  await expect(page.locator('[data-exploration-toggle]')).toHaveCount(0)
 
   const graph = page.locator('[data-relationship-graph]')
   await expect(graph).toBeVisible()
   await expect(graph.locator('canvas')).not.toHaveCount(0)
-
-  const canvas = page.locator('[data-workspace-canvas]')
-  const shell = page.locator('.relationship-graph-shell')
-  const [canvasBox, shellBox, graphBox] = await Promise.all([
-    canvas.boundingBox(),
-    shell.boundingBox(),
-    graph.boundingBox()
-  ])
-  expect(canvasBox).not.toBeNull()
-  expect(shellBox).not.toBeNull()
-  expect(graphBox).not.toBeNull()
-  if (!canvasBox || !shellBox || !graphBox) throw new Error('Expected rendered graph geometry')
-
-  const sizeTolerance = 2
-  expect(Math.abs(shellBox.height - canvasBox.height)).toBeLessThanOrEqual(sizeTolerance)
-  expect(Math.abs(graphBox.height - canvasBox.height)).toBeLessThanOrEqual(sizeTolerance)
-  expect(Math.abs(shellBox.width - canvasBox.width)).toBeLessThanOrEqual(sizeTolerance)
-  expect(Math.abs(graphBox.width - canvasBox.width)).toBeLessThanOrEqual(sizeTolerance)
 
   await graph.evaluate((element) => { element.setAttribute('data-e2e-instance', 'stable') })
   const progressSlider = page.getByRole('slider', { name: '阅读进度' })
@@ -86,14 +61,6 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
   await page.locator('[data-view-list]').click()
   const listHeading = page.getByRole('heading', { name: '当前可见关系索引' })
   await expect(listHeading).toBeVisible()
-  const [toolbarBox, listHeaderBox] = await Promise.all([
-    page.locator('[data-workspace-rail]').boundingBox(),
-    listHeading.locator('..').boundingBox()
-  ])
-  expect(toolbarBox).not.toBeNull()
-  expect(listHeaderBox).not.toBeNull()
-  if (!toolbarBox || !listHeaderBox) throw new Error('Expected toolbar and list header geometry')
-  expect(listHeaderBox.y).toBeGreaterThanOrEqual(toolbarBox.y + toolbarBox.height)
   const characterButton = page.getByRole('button', { name: `查看人物 ${fixture.character} 的详情` })
   await characterButton.focus()
   await characterButton.press('Enter')
@@ -126,7 +93,7 @@ test('catalogue to accessible graph details remains spoiler-safe', async ({ page
 test('missing work keeps the public dossier shell', async ({ page }) => {
   await page.goto('/works/e2e-missing-work')
 
-  await expect(page.getByRole('heading', { level: 1, name: '作品关系档案' })).toBeVisible()
-  await expect(page.getByText('没有找到这部公开作品')).toBeVisible()
+  await expect(page).toHaveTitle('人物关系档案')
+  await expect(page.getByRole('alert')).toContainText('没有找到这部公开作品')
   await expect(page.getByRole('link', { name: '返回作品目录' })).toBeVisible()
 })

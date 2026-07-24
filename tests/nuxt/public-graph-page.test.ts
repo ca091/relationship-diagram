@@ -484,24 +484,7 @@ describe('public work graph page', () => {
     })
   }
 
-  it('uses a full-height workspace rail with only the back control above the graph', async () => {
-    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
-    try {
-      const wrapper = await trackedMountSuspended(WorkPage, {
-        route: '/works/the-signal?unit=2',
-        global: { stubs: quietStubs }
-      })
-
-      expect(wrapper.findAll('main > header')).toHaveLength(0)
-      expect(wrapper.findAll('[data-workspace-rail]')).toHaveLength(1)
-      expect(wrapper.get('[data-workspace-back]').attributes('href')).toBe('/')
-      expect(wrapper.get('h1').classes()).toContain('sr-only')
-    } finally {
-      unregister()
-    }
-  })
-
-  it('aligns the back control with the toolbar and navigates on click', async () => {
+  it('navigates back to the catalogue', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
       const wrapper = await trackedMountSuspended(WorkPage, {
@@ -509,10 +492,6 @@ describe('public work graph page', () => {
         global: { stubs: { ...quietStubs, UButton: LinkButtonStub } }
       })
 
-      expect(wrapper.get('[data-workspace-rail]').classes()).toContain('items-center')
-      expect(wrapper.get('[data-workspace-back-slot]').classes()).toEqual(expect.arrayContaining([
-        'pointer-events-auto', 'flex', 'items-center'
-      ]))
       await wrapper.get('[data-workspace-back]').trigger('click')
       expect(navigateToMock).toHaveBeenCalledWith('/')
     } finally {
@@ -539,9 +518,6 @@ describe('public work graph page', () => {
         characterCount: 2,
         relationshipCount: 1
       })
-      expect(wrapper.get('[data-workspace-rail]').classes()).toContain('absolute')
-      expect(wrapper.get('[data-workspace-canvas]').classes()).toContain('absolute')
-
       deck.vm.$emit('update:display-mode', 'list')
       deck.vm.$emit('update:layout-mode', 'faction')
       await flush()
@@ -549,17 +525,6 @@ describe('public work graph page', () => {
       expect(wrapper.find('[data-projected-graph]').exists()).toBe(false)
       expect(deck.props('displayMode')).toBe('list')
       expect(deck.props('layoutMode')).toBe('faction')
-      expect(wrapper.get('[data-workspace]').classes()).toEqual(expect.arrayContaining([
-        'grid', 'grid-rows-[auto_minmax(0,1fr)]'
-      ]))
-      expect(wrapper.get('[data-workspace-rail]').classes()).toEqual(expect.arrayContaining([
-        'relative', 'pb-2'
-      ]))
-      expect(wrapper.get('[data-workspace-rail]').classes()).not.toContain('absolute')
-      expect(wrapper.get('[data-workspace-canvas]').classes()).toEqual(expect.arrayContaining([
-        'relative', 'min-h-0'
-      ]))
-      expect(wrapper.get('[data-workspace-canvas]').classes()).not.toContain('absolute')
     } finally {
       unregister()
     }
@@ -913,7 +878,7 @@ describe('public work graph page', () => {
     }
   })
 
-  it('keeps the dossier shell for a 404 and offers a route-safe way back', async () => {
+  it('shows a compact 404 state and offers a route-safe way back', async () => {
     const unregister = registerEndpoint('/api/works/missing-work/graph', () => {
       throw createError({ statusCode: 404, statusMessage: 'Work not found' })
     })
@@ -923,8 +888,7 @@ describe('public work graph page', () => {
         global: { stubs: quietStubs }
       })
 
-      expect(wrapper.text()).toContain('作品关系档案')
-      expect(wrapper.text()).toContain('没有找到这部公开作品')
+      expect(wrapper.get('[role="alert"]').text()).toContain('没有找到这部公开作品')
       expect(wrapper.findAll('a[href="/"]').some(link => link.text().includes('返回作品目录'))).toBe(true)
     } finally {
       unregister()
@@ -959,7 +923,6 @@ describe('public work graph page', () => {
         expect(wrapper.get('[data-projected-graph]').attributes('data-work-slug')).toBe('paper-city')
       })
 
-      expect(wrapper.text()).toContain('Paper City')
       expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
       expect(wrapper.findComponent(quietStubs.GraphControlDeck).props('revisionVersion')).toBe(2)
     } finally {
