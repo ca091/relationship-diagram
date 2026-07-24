@@ -45,13 +45,17 @@ A one-sentence request is sufficient when it states the operation and identifies
 | Read | `pnpm graph:data get --slug <slug> [--version <n>] [--out <file>]` |
 | Create | `pnpm graph:data create --file <file>` |
 | Update | `pnpm graph:data update --slug <slug> --file <file>` |
+| Export current data | `pnpm graph:data export --slug <slug>` |
+| Import local data | `pnpm graph:data import --slug <slug> [--confirm-write]` |
 | Versions | `pnpm graph:data versions --slug <slug>` |
 | Delete | `pnpm graph:data delete --slug <exact-slug> --confirm <exact-slug>` |
+
+Export writes `data/<slug>/snapshot.json` and a derived `data/<slug>/cytoscape.json`. Import treats only `snapshot.json` as authoritative, performs a create-or-ETag-update, and regenerates both files after success. The `data/` directory is local and Git-ignored; never commit its private Sources or Evidence Links.
 
 ## Safety Boundaries
 
 - Do not use direct database access, database credentials, or hand-written HTTP writes.
-- Do not generate Cytoscape elements, IDs, classes, compound nodes, or styles; generate domain entities only.
+- Do not hand-author Cytoscape elements, IDs, classes, compound nodes, or styles. Generate domain entities only; `graph:data export` is the sole supported adapter for derived Cytoscape elements.
 - Do not put secrets in files or logs, snapshots, source URLs, or command output.
 - Do not invent facts, URLs, quotations, unit numbers, or evidence links.
 - Do not make blind stale retries. After an ambiguous failure, re-read current data; accept matching content as success or rebase deliberately.

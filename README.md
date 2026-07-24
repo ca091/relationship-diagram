@@ -113,7 +113,7 @@ pnpm dev
 
 第一次创建作品时，直接参考[一句话使用 `$work-graph-data`](docs/creating-work-graph-data.md)。Prompt 示例只在该指南维护，避免与 README 重复。
 
-更新会先读取当前完整快照并保留稳定 key；提交的是完整替换快照，不是局部 patch。远程创建或更新必须先展示目标和摘要并获得确认；删除必须显式确认完全一致的 `slug`。
+更新会先读取当前完整快照并保留稳定 key；提交的是完整替换快照，不是局部 patch。远程创建、更新或导入必须先展示目标和摘要并获得确认；删除必须显式确认完全一致的 `slug`。
 
 ## API
 
@@ -152,11 +152,26 @@ pnpm graph:data list
 pnpm graph:data get --slug three-body --out current.json
 pnpm graph:data create --file snapshot.json
 pnpm graph:data update --slug three-body --file snapshot.json
+pnpm graph:data export --slug three-body
+pnpm graph:data import --slug three-body
 pnpm graph:data versions --slug three-body
 pnpm graph:data delete --slug three-body --confirm three-body
 ```
 
-CLI 从进程环境和项目 `.env` 读取 `RELATIONSHIP_API_BASE_URL` 与 `RELATIONSHIP_API_KEY`，进程环境优先。只有 `localhost`、`127.0.0.1` 和 `::1` 被视为本地；远程创建和更新还需要 `--confirm-write`。
+CLI 从进程环境和项目 `.env` 读取 `RELATIONSHIP_API_BASE_URL` 与 `RELATIONSHIP_API_KEY`，进程环境优先。只有 `localhost`、`127.0.0.1` 和 `::1` 被视为本地；远程创建、更新和导入还需要 `--confirm-write`。
+
+### 本地导入与导出
+
+`graph:data export --slug <slug>` 导出该作品的当前版本，并覆盖生成：
+
+```text
+data/<slug>/snapshot.json    可无损导入的完整 WorkSnapshotInput
+data/<slug>/cytoscape.json   完整图、阵营布局的 Cytoscape elements 数组
+```
+
+`snapshot.json` 包含私有的 Sources 和 Evidence Links，是导入时的权威文件；`cytoscape.json` 不包含这些字段，可以直接作为 `cytoscape({ elements })` 的 `elements` 参数。整个 `data/` 目录已被 Git 忽略，不要提交其中的来源材料。
+
+`graph:data import --slug <slug>` 会先校验 `data/<slug>/snapshot.json`，并要求文件内 slug 与命令参数完全一致。目标不存在时创建，存在时使用当前 ETag 安全替换；成功后重新生成两份本地文件，避免快照与渲染数据不一致。首版仅处理单部作品的当前版本。
 
 ## 常用命令
 
@@ -193,6 +208,7 @@ server/database/                  PostgreSQL/Drizzle Schema 与连接
 server/features/content/          版本仓储、内容哈希与写入规则
 server/features/works/            当前快照到公开 DTO 的投影
 scripts/graph-data/               graph:data CLI
+data/                             本地导入导出数据（Git 忽略）
 drizzle/                          数据库迁移
 .agents/skills/work-graph-data/   作品研究与数据生产 Skill
 tests/                            unit、integration、Nuxt、performance、E2E

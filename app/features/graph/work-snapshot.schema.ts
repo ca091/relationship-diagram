@@ -31,12 +31,14 @@ const safeHttpUrl = z.string()
     }
   })
 
+export const workSlugSchema = z.string()
+  .trim()
+  .min(1)
+  .max(255)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+
 const workSchema = z.object({
-  slug: z.string()
-    .trim()
-    .min(1)
-    .max(255)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  slug: workSlugSchema,
   title: plainText(300),
   originalTitle: plainText(300).optional(),
   description: plainText(4000).optional(),

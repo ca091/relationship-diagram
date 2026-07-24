@@ -39,9 +39,9 @@ Run focused tests while iterating. Before handoff, run the applicable quality ga
 
 ## Content Data
 
-Create and update real works through `$work-graph-data` and `graph:data`. Do not hand-write HTTP mutations, access the database directly, commit generated snapshots, or generate Cytoscape-specific data.
+Create and update real works through `$work-graph-data` and `graph:data`. Do not hand-write HTTP mutations, access the database directly, commit generated snapshots, or hand-author Cytoscape-specific data; only `graph:data export` may derive Cytoscape elements through the repository adapter.
 
-Updates replace the complete snapshot. Preserve stable keys, unaffected entities, sources, evidence, layouts and intentional order. Remote create/update requires `--confirm-write`; deletion requires explicit user intent and an exact `--confirm <slug>`.
+Updates replace the complete snapshot. Preserve stable keys, unaffected entities, sources, evidence, layouts and intentional order. Remote create/update/import requires `--confirm-write`; deletion requires explicit user intent and an exact `--confirm <slug>`.
 
 ## Security and Configuration
 

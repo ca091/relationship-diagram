@@ -49,8 +49,30 @@ function dependencies(overrides: Record<string, unknown> = {}) {
     fetch: vi.fn(),
     readTextFile: vi.fn().mockResolvedValue(snapshotJson),
     writeTextFile: vi.fn().mockResolvedValue(undefined),
+    makeDirectory: vi.fn().mockResolvedValue(undefined),
+    dataRoot: '/repo/data',
     writeOutput: vi.fn(),
     ...overrides
+  }
+}
+
+const snapshotResponse = {
+  schemaVersion: 1,
+  work: {
+    id: WORK_ID,
+    slug: fictionalSnapshot.work.slug,
+    title: fictionalSnapshot.work.title,
+    unitType: fictionalSnapshot.work.unitType,
+    totalUnits: fictionalSnapshot.work.totalUnits,
+    createdAt: '2026-07-22T00:00:00.000Z',
+    updatedAt: '2026-07-22T00:00:00.000Z'
+  },
+  snapshot: {
+    id: SNAPSHOT_ID,
+    version: 1,
+    contentHash: 'snapshot-hash',
+    createdAt: '2026-07-22T00:00:00.000Z',
+    payload: fictionalSnapshot
   }
 }
 
@@ -89,11 +111,13 @@ describe('graph:data command policy', () => {
     expect(deps.fetch).not.toHaveBeenCalled()
   })
 
-  it('requires explicit confirmation for remote create and update', async () => {
+  it('requires explicit confirmation for remote create, update, and import', async () => {
     const deps = dependencies({ environment: remoteEnvironment })
     await expect(runGraphData(['create', '--file', 'snapshot.json'], deps))
       .rejects.toThrow('Remote writes require --confirm-write')
     await expect(runGraphData(['update', '--slug', fictionalSnapshot.work.slug, '--file', 'snapshot.json'], deps))
+      .rejects.toThrow('Remote writes require --confirm-write')
+    await expect(runGraphData(['import', '--slug', fictionalSnapshot.work.slug], deps))
       .rejects.toThrow('Remote writes require --confirm-write')
     expect(deps.fetch).not.toHaveBeenCalled()
   })
@@ -119,6 +143,96 @@ describe('graph:data command policy', () => {
     const request = fetchMock.mock.calls[2]?.[1] as RequestInit
     expect(request.method).toBe('PUT')
     expect(new Headers(request.headers).get('if-match')).toBe(`"revision-${SNAPSHOT_ID}"`)
+  })
+
+  it('exports the current snapshot and directly renderable Cytoscape elements', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ schemaVersion: 1, works: [workSummary] }))
+      .mockResolvedValueOnce(response(snapshotResponse, {
+        headers: { ETag: `"revision-${SNAPSHOT_ID}"` }
+      }))
+    const deps = dependencies({ fetch: fetchMock })
+
+    await runGraphData(['export', '--slug', fictionalSnapshot.work.slug], deps)
+
+    expect(deps.makeDirectory).toHaveBeenCalledWith('/repo/data/the-signal')
+    expect(deps.writeTextFile).toHaveBeenCalledTimes(2)
+    const writes = new Map(deps.writeTextFile.mock.calls.map(([path, contents]) => [path, contents]))
+    expect(JSON.parse(writes.get('/repo/data/the-signal/snapshot.json') as string)).toEqual(fictionalSnapshot)
+
+    const elements = JSON.parse(writes.get('/repo/data/the-signal/cytoscape.json') as string) as Array<{
+      group: string
+      data: Record<string, unknown>
+    }>
+    expect(elements.some(element => element.data.kind === 'faction')).toBe(true)
+    expect(elements.some(element => element.data.parent === 'faction:wardens')).toBe(true)
+    expect(elements.some(element => element.group === 'edges')).toBe(true)
+    expect(writes.get('/repo/data/the-signal/cytoscape.json')).not.toContain('source-archive')
+  })
+
+  it('imports a missing work by creating it and refreshes both portable files', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ schemaVersion: 1, works: [] }))
+      .mockResolvedValueOnce(response(snapshotResponse, {
+        headers: { ETag: `"revision-${SNAPSHOT_ID}"` }
+      }))
+    const deps = dependencies({ fetch: fetchMock })
+
+    await runGraphData(['import', '--slug', fictionalSnapshot.work.slug], deps)
+
+    expect(deps.readTextFile).toHaveBeenCalledWith('/repo/data/the-signal/snapshot.json')
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('http://127.0.0.1:3000/api/content/works')
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).method).toBe('POST')
+    expect(deps.writeTextFile).toHaveBeenCalledTimes(2)
+    expect(deps.writeOutput).toHaveBeenCalledWith(expect.stringContaining('imported action=created'))
+  })
+
+  it('imports an existing work with the current strong ETag', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ schemaVersion: 1, works: [workSummary] }))
+      .mockResolvedValueOnce(response(snapshotResponse, {
+        headers: { ETag: `"revision-${SNAPSHOT_ID}"` }
+      }))
+      .mockResolvedValueOnce(response(snapshotResponse, {
+        headers: { ETag: `"revision-${SNAPSHOT_ID}"` }
+      }))
+    const deps = dependencies({ fetch: fetchMock })
+
+    await runGraphData(['import', '--slug', fictionalSnapshot.work.slug], deps)
+
+    const request = fetchMock.mock.calls[2]?.[1] as RequestInit
+    expect(request.method).toBe('PUT')
+    expect(new Headers(request.headers).get('if-match')).toBe(`"revision-${SNAPSHOT_ID}"`)
+    expect(deps.writeOutput).toHaveBeenCalledWith(expect.stringContaining('imported action=updated'))
+  })
+
+  it('rejects unsafe data slugs and mismatched snapshot slugs before contacting the API', async () => {
+    const unsafeDeps = dependencies()
+    await expect(runGraphData(['export', '--slug', '../secret'], unsafeDeps)).rejects.toThrow('slug')
+    expect(unsafeDeps.fetch).not.toHaveBeenCalled()
+    expect(unsafeDeps.writeTextFile).not.toHaveBeenCalled()
+
+    const mismatchedDeps = dependencies()
+    await expect(runGraphData(['import', '--slug', 'different-work'], mismatchedDeps))
+      .rejects.toThrow('does not match')
+    expect(mismatchedDeps.fetch).not.toHaveBeenCalled()
+    expect(mismatchedDeps.writeTextFile).not.toHaveBeenCalled()
+  })
+
+  it('rejects missing or invalid imported snapshots before contacting the API', async () => {
+    const missingDeps = dependencies({
+      readTextFile: vi.fn().mockRejectedValue(new Error('ENOENT: snapshot.json'))
+    })
+    await expect(runGraphData(['import', '--slug', fictionalSnapshot.work.slug], missingDeps))
+      .rejects.toThrow('ENOENT')
+    expect(missingDeps.fetch).not.toHaveBeenCalled()
+
+    const invalidDeps = dependencies({
+      readTextFile: vi.fn().mockResolvedValue('{"schemaVersion":1}')
+    })
+    await expect(runGraphData(['import', '--slug', fictionalSnapshot.work.slug], invalidDeps))
+      .rejects.toThrow()
+    expect(invalidDeps.fetch).not.toHaveBeenCalled()
   })
 
   it('requires an exact slug confirmation before delete contacts the API', async () => {
