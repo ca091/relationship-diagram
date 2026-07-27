@@ -40,7 +40,7 @@ gh pr close <number> --comment "..."
 
 ## Labels
 
-The repository currently exposes GitHub's default labels rather than custom `needs-triage`, `needs-info`, `ready-for-agent` and `ready-for-human` labels. Always run `gh label list` before applying a label and follow [triage-labels.md](triage-labels.md). Do not create or rename labels unless the user explicitly requests repository administration.
+As verified on 2026-07-27, the repository exposes GitHub's default labels rather than custom `needs-triage`, `needs-info`, `ready-for-agent` and `ready-for-human` labels. Always run `gh label list` again before applying a label and follow [triage-labels.md](triage-labels.md). Do not create or rename labels unless the user explicitly requests repository administration.
 
 ## Agent Workflows
 

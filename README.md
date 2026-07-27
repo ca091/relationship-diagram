@@ -11,12 +11,13 @@
 - 进度模式按人物和关系的出现、揭示与生效单元过滤剧透；切换完整模式前需要明确确认。
 - 阅读进度、布局和人物聚焦同步到 URL；每部作品的阅读进度在浏览器本地存储中尽力保存。
 - 支持互动图/语义列表、阵营布局/自由布局、人物搜索、阵营多选和关系类型多选。
-- 点击人物或关系会打开 Nuxt UI Slideover 详情；详情请求使用 revision ETag 避免跨版本混用。
-- Cytoscape 按需加载，支持保存坐标、自动 CoSE 布局、容器自适应和键盘 `F` 自适应视图。
+- 单击人物或关系会聚焦其上下文，再次单击取消聚焦；双击才打开 Nuxt UI Slideover 详情，关闭详情后保留图中焦点。
+- Cytoscape 与 fCoSE 按需加载；稠密图或缺少完整坐标时自动布局，也可以从工具栏重新整理，并支持键盘 `F` 自适应视图。
 - 公开 API 只返回当前快照的公开投影，不暴露研究来源和证据。
 - PostgreSQL 使用 `works` 与 `work_snapshots` 两张表保存当前指针和不可变版本。
+- `graph:data export/import` 支持以单部作品为单位导出可无损快照和派生 Cytoscape elements，再通过受保护 API 安全导入。
 
-当前实现状态和已知测试漂移见 [Development Status](docs/DEVELOPMENT_STATUS.md)。
+当前实现状态、最近质量门禁与环境阻断见 [Development Status](docs/DEVELOPMENT_STATUS.md)。
 
 ## 架构边界
 
@@ -24,6 +25,7 @@
 flowchart LR
     Skill[work-graph-data Skill] --> CLI[graph:data CLI]
     CLI --> ContentAPI[Protected Content API]
+    CLI <--> Portable[Git-ignored data/ export]
     ContentAPI --> PG[(PostgreSQL snapshots)]
     PG --> PublicAPI[Public API]
     PublicAPI --> DTO[WorkGraphDTO]
@@ -32,7 +34,7 @@ flowchart LR
     Projection --> List[Semantic list]
 ```
 
-AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound nodes 或样式。公开 repository 从当前 `WorkSnapshotInput` 移除 `sources` 和 `evidence`，再构造 `WorkGraphDTO`。
+AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound nodes 或样式。公开 repository 从当前 `WorkSnapshotInput` 移除 `sources` 和 `evidence`，再构造 `WorkGraphDTO`；只有 `graph:data export` 可以通过仓库适配层派生 Cytoscape elements。
 
 核心契约：
 
@@ -48,7 +50,7 @@ AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound no
 | --- | --- |
 | Web | Nuxt 4、Vue 3、TypeScript |
 | UI | Nuxt UI 4、Tailwind CSS 4、Lucide 图标 |
-| 图谱 | Cytoscape.js |
+| 图谱 | Cytoscape.js、fCoSE |
 | 校验 | Zod 4 |
 | 数据库 | PostgreSQL 17、Drizzle ORM/Kit、JSONB |
 | 测试 | Vitest、Nuxt Test Utils、Vue Test Utils、Playwright |
@@ -59,19 +61,28 @@ AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound no
 
 - Node.js 22（与 CI 一致）
 - pnpm 10.29.3
-- 可访问的 PostgreSQL 17 实例
+- Docker Desktop（推荐），或其他可访问的 PostgreSQL 17 实例
 - Playwright Chromium（仅运行 E2E 时需要）
 
-仓库当前不提供 Docker Compose 文件；可以使用本机 PostgreSQL、独立容器或托管实例，但测试数据库必须保持在本机回环地址。
+仓库提供 `compose.yaml`，默认只容器化 PostgreSQL；Nuxt 开发服务器仍直接运行在宿主机。部署产物是 Nitro `node-server`，当前没有应用 Dockerfile。
 
 ### 安装与数据库
 
 ```bash
 pnpm install --frozen-lockfile
 cp .env.example .env
+docker compose up -d db
 ```
 
-创建开发库和隔离测试库。使用本机 PostgreSQL 命令行时可以执行：
+Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在 `postgres-data` 命名卷，并在首次创建空卷时初始化开发库 `relationship_diagram` 和隔离测试库 `relationship_diagram_test`。可以用下面的命令确认服务健康：
+
+```bash
+docker compose ps
+```
+
+关闭 Docker Desktop 后，依赖数据库的公开 API、内容 CLI、集成测试和 E2E 都无法正常运行；已启动的 Nuxt 进程本身可能仍在，但读取作品会失败。命名卷会在容器重建后保留数据，普通 `docker compose down` 不会删除它。
+
+如果不用 Compose，也可以连接本机或托管 PostgreSQL。使用本机命令行创建数据库时执行：
 
 ```bash
 createdb -h 127.0.0.1 -U postgres relationship_diagram
@@ -144,6 +155,12 @@ pnpm dev
 
 应用没有浏览器管理端；正常内容操作应通过 Skill 和 CLI，而不是手写 HTTP 请求或直接操作数据库。
 
+### 前端调用方式
+
+- 目录页和作品页直接使用 Nuxt `useFetch` 请求公开 API，并在页面边界用 Zod 校验未知响应。
+- 详情抽屉按当前选择使用 `$fetch` 请求人物或关系详情，并用 `If-Match` 绑定作品页持有的 revision。
+- 浏览器端目前没有通用 API SDK；公开读取保持在调用页面或详情组件内。受保护内容 API 则统一封装在 `scripts/graph-data/client.ts`，只供 CLI 使用。
+
 ## `graph:data` CLI
 
 ```bash
@@ -173,6 +190,8 @@ data/<slug>/cytoscape.json   完整图、阵营布局的 Cytoscape elements 数�
 
 `graph:data import --slug <slug>` 会先校验 `data/<slug>/snapshot.json`，并要求文件内 slug 与命令参数完全一致。目标不存在时创建，存在时使用当前 ETag 安全替换；成功后重新生成两份本地文件，避免快照与渲染数据不一致。首版仅处理单部作品的当前版本。
 
+数据库备份面向整库灾难恢复，不能平替这种逐作品、可校验且带 ETag 并发保护的导入导出；反过来，`data/` 中的作品文件也不包含数据库元数据和全部历史版本，不能替代数据库备份。
+
 ## 常用命令
 
 | 命令 | 作用 |
@@ -196,25 +215,7 @@ E2E 启动器只接受回环地址上的 `relationship_diagram_test`，会先执
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 在 push 和 pull request 时使用 Node.js 22、pnpm 10.29.3、PostgreSQL 17.8 和 Chromium，依次运行安装、迁移、lint、typecheck、Vitest、build 和 Playwright。
 
-当前各门禁的真实结果和已知失败见 [Development Status](docs/DEVELOPMENT_STATUS.md)，不要从历史测试数量推断当前状态。
-
-## 目录结构
-
-```text
-app/                              Nuxt 页面、布局、组件与图谱领域逻辑
-server/api/works/                 公开只读 API
-server/api/content/works/         Bearer key 保护的完整快照 CRUD API
-server/database/                  PostgreSQL/Drizzle Schema 与连接
-server/features/content/          版本仓储、内容哈希与写入规则
-server/features/works/            当前快照到公开 DTO 的投影
-scripts/graph-data/               graph:data CLI
-data/                             本地导入导出数据（Git 忽略）
-drizzle/                          数据库迁移
-.agents/skills/work-graph-data/   作品研究与数据生产 Skill
-tests/                            unit、integration、Nuxt、performance、E2E
-docs/adr/                         当前架构决策
-docs/agents/                      Agent 协作约定
-```
+当前各门禁的最近验证结果和环境阻断见 [Development Status](docs/DEVELOPMENT_STATUS.md)，不要从历史测试数量推断当前状态。
 
 ## 文档索引
 
@@ -223,4 +224,3 @@ docs/agents/                      Agent 协作约定
 - [领域词汇](CONTEXT.md)
 - [Skill 驱动内容生产 ADR](docs/adr/0001-skill-driven-content-production.md)
 - [Agent 仓库指南](AGENTS.md)
-- [开发导航](DEV.md)

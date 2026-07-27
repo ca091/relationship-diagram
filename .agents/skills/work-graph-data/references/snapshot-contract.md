@@ -35,3 +35,12 @@ For an update, read the current full snapshot first and retain every existing ke
 An update replaces the entire stored snapshot. Preserve unaffected entities, sources, evidence, layouts, and meaningful array order. Every included character and relationship should have at least one defensible evidence link. Sources and evidence remain in private content responses and are intentionally omitted from the public `WorkGraphDTO`.
 
 Do not include server-owned IDs, snapshot version, ETag, content hash, timestamps other than `retrievedAt`, or Cytoscape-specific data.
+
+## Portable representation
+
+`pnpm graph:data export --slug <slug>` writes the Current Snapshot to `data/<slug>/snapshot.json` in exactly this contract and derives `data/<slug>/cytoscape.json` through `app/features/graph/cytoscape-elements.ts`.
+
+- `snapshot.json` is the only authoritative import payload. It contains private Sources and Evidence Links but no server-owned version metadata.
+- `cytoscape.json` represents the complete graph in Faction layout mode. It is renderer-specific, disposable, and never accepted by `graph:data import` or stored as a Work Snapshot.
+- Both files describe only the exported Current Snapshot. They do not contain retained Snapshot Versions and do not constitute a PostgreSQL backup.
+- The entire `data/` directory is Git-ignored and created on demand. Do not commit or hand-edit exported files.

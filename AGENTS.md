@@ -8,18 +8,20 @@ This repository is indexed in `.codegraph/`. Use `codegraph explore "<question o
 
 ## Project Structure
 
-- `app/pages/` contains the public catalogue and `/works/[slug]` workspace.
-- `app/components/relationship/` contains the Nuxt UI controls, Cytoscape canvas, semantic list and detail drawer.
-- `app/features/graph/` owns snapshot/public schemas, projection, selection and Cytoscape adaptation.
-- `server/api/works/` exposes public read-only endpoints.
-- `server/api/content/works/` exposes Bearer-key-protected full-snapshot CRUD endpoints.
-- `server/features/` owns repositories, versioning, public DTO mapping and content hashes.
-- `server/database/` and `drizzle/` contain the PostgreSQL Schema and generated migration baseline.
-- `scripts/graph-data/` implements the deterministic `graph:data` CLI.
-- `.agents/skills/work-graph-data/` owns researched content production policy and examples.
-- `tests/` is split into `unit`, `integration`, `nuxt`, `performance`, `setup` and Playwright `e2e` suites.
+- `app/pages/` contains the public catalogue and `/works/[slug]` graph workspace; `app/layouts/` owns their page shells.
+- `app/components/relationship/` contains the Nuxt UI control deck, Cytoscape canvas, semantic list and detail drawer. Keep page orchestration out of these presentation components.
+- `app/composables/` owns reusable client state such as persisted graph-view preferences.
+- `app/features/graph/` owns graph schemas, projection, selection and the Cytoscape adapter. Framework-neutral graph rules belong here rather than in Vue components.
+- `server/api/works/` exposes public read-only endpoints; `server/api/content/works/` exposes Bearer-key-protected full-snapshot CRUD endpoints. Keep both handler families thin.
+- `server/features/content/` owns snapshot writes, version retention, content hashes and concurrency rules; `server/features/works/` maps stored snapshots to public DTOs.
+- `server/database/` owns the PostgreSQL/Drizzle schema and connection; `drizzle/` contains generated migrations.
+- `scripts/graph-data/` implements the deterministic `graph:data` CLI. The CLI creates the Git-ignored `data/` directory on demand for local imports and exports; it is not a source-of-truth content store.
+- `compose.yaml` and `docker/` define the local PostgreSQL service and test-database initialization; the Nuxt application normally runs on the host during development.
+- `.agents/skills/work-graph-data/` owns researched content-production policy, completeness checks, examples and supporting scripts.
+- `tests/` is split into `unit`, `integration`, `nuxt`, `performance`, `setup` and Playwright `e2e` suites. Shared deterministic inputs belong in `tests/fixtures/`.
+- `docs/adr/` records architecture decisions, `docs/agents/` records agent workflows, and root `CONTEXT.md` defines the domain vocabulary.
 
-Current gate results and known test drift are recorded in `docs/DEVELOPMENT_STATUS.md`; do not claim the full suite is green without rerunning it.
+Latest gate results and current environment blockers are recorded in `docs/DEVELOPMENT_STATUS.md`; do not claim the full suite is green without rerunning it.
 
 ## Coding Style
 
@@ -40,6 +42,8 @@ Run focused tests while iterating. Before handoff, run the applicable quality ga
 ## Content Data
 
 Create and update real works through `$work-graph-data` and `graph:data`. Do not hand-write HTTP mutations, access the database directly, commit generated snapshots, or hand-author Cytoscape-specific data; only `graph:data export` may derive Cytoscape elements through the repository adapter.
+
+Treat database backups as whole-system disaster recovery, not as a substitute for the per-work `graph:data export/import` workflow. Conversely, Git-ignored files under `data/` are not database backups or source-of-truth content.
 
 Updates replace the complete snapshot. Preserve stable keys, unaffected entities, sources, evidence, layouts and intentional order. Remote create/update/import requires `--confirm-write`; deletion requires explicit user intent and an exact `--confirm <slug>`.
 

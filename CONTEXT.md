@@ -82,6 +82,14 @@ _Avoid_: Work Snapshot
 The visible portion of a Public Graph after applying the spoiler mode, Progress Boundary, filters, and optional Character focus.
 _Avoid_: Snapshot, stored graph
 
+**Graph Selection**:
+The currently highlighted Character or Relationship and its contextual neighbours in a Graph View. A single click toggles Graph Selection; opening or closing the detail panel does not change it.
+_Avoid_: Character Focus Filter, detail panel
+
+**Character Focus Filter**:
+An optional Graph View filter that narrows the visible graph to one Character and connected Relationships. It is an explicit view preference and is distinct from transient Graph Selection.
+_Avoid_: Graph Selection, selected Character
+
 ## Contract Boundaries
 
 **Private Snapshot Contract**:
@@ -91,3 +99,11 @@ _Avoid_: Public Graph, Cytoscape elements
 **Graph Layout**:
 Optional saved Character positions for Faction or Free layout mode. Layout data is part of a Work Snapshot but remains domain-level coordinates rather than Cytoscape element definitions.
 _Avoid_: Compound node, Cytoscape stylesheet
+
+**Portable Work Export**:
+A Git-ignored, per-Work pair produced by `graph:data export`: an authoritative `snapshot.json` for import and disposable `cytoscape.json` elements for direct rendering. It represents only the Current Snapshot, not database history or a database backup.
+_Avoid_: Snapshot Version, database backup, source-of-truth store
+
+**Derived Cytoscape Elements**:
+Renderer-specific elements generated from a validated domain snapshot by the repository adapter. They may be regenerated at any time and are never accepted as the authoritative import payload.
+_Avoid_: Work Snapshot, hand-authored graph data

@@ -1,13 +1,13 @@
 ---
 name: work-graph-data
-description: Use when a relationship-diagram repository task involves researching a work or exact adaptation, producing graph data, or creating, updating, inspecting, versioning, or deleting a complete work snapshot.
+description: Use when a relationship-diagram repository task involves researching a work or exact adaptation, producing graph data, or creating, updating, inspecting, versioning, exporting, importing, or deleting a complete work snapshot.
 ---
 
 # Work Graph Data
 
 ## Overview
 
-Produce source-backed domain snapshots through the deterministic `graph:data` CLI. The Skill owns research and synthesis; the application owns validation, persistence, public projection, and rendering.
+Produce source-backed domain snapshots and manage their portable per-work representation through the deterministic `graph:data` CLI. The Skill owns research and synthesis; the application owns validation, persistence, public projection, renderer adaptation, and rendering.
 
 Read [snapshot-contract.md](references/snapshot-contract.md) before generating data, [research-policy.md](references/research-policy.md) before browsing, and [completeness-audit.md](references/completeness-audit.md) before claiming a create or update is complete.
 
@@ -15,7 +15,7 @@ Read [snapshot-contract.md](references/snapshot-contract.md) before generating d
 
 A one-sentence request is sufficient when it states the operation and identifies the work or adaptation, for example: `$work-graph-data 创建古龙小说原著《绝代双骄》的完整关系图数据。` Do not require the user to restate this Skill's workflow, schema fields, CLI commands, unit count, or evidence policy. Research details that can be established safely; ask only for identity, scope, spoiler, or write-target choices that remain materially ambiguous.
 
-## Workflow
+## Research-backed Create/Update Workflow
 
 1. Identify the exact work or adaptation: medium, year, edition/season, unit type/count, scope, and spoiler boundary. Ask only for identity or scope details that cannot be established safely.
 2. Use `RELATIONSHIP_API_BASE_URL` and authenticate only through `RELATIONSHIP_API_KEY`. Never print credentials.
@@ -51,6 +51,14 @@ A one-sentence request is sufficient when it states the operation and identifies
 | Delete | `pnpm graph:data delete --slug <exact-slug> --confirm <exact-slug>` |
 
 Export writes `data/<slug>/snapshot.json` and a derived `data/<slug>/cytoscape.json`. Import treats only `snapshot.json` as authoritative, performs a create-or-ETag-update, and regenerates both files after success. The `data/` directory is local and Git-ignored; never commit its private Sources or Evidence Links.
+
+## Portable Data Workflow
+
+- Export is an explicit read operation: `pnpm graph:data export --slug <slug>` reads the protected Current Snapshot and overwrites both local files for that Work.
+- `snapshot.json` is the exact private `WorkSnapshotInput` used for import. It includes Sources and Evidence Links and must remain local unless the user deliberately moves it through another secure channel.
+- `cytoscape.json` is disposable output derived from the complete graph in Faction layout mode by the repository adapter. It may be passed directly as Cytoscape `elements`, but must never be edited and imported as domain content.
+- Import validates the file and exact slug, creates a missing Work or replaces an existing Current Snapshot with its current ETag, then regenerates both files. A remote import requires the same displayed target, summary, user confirmation, and `--confirm-write` guard as other remote writes.
+- A database backup covers the full operational database and retained history. It cannot replace this per-Work, schema-validated transfer workflow; likewise, a Portable Work Export cannot restore database metadata or historical Snapshot Versions.
 
 ## Safety Boundaries
 

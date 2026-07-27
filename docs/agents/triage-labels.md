@@ -1,6 +1,6 @@
 # Triage Labels
 
-Verified with `gh label list` on 2026-07-23. The repository currently has GitHub's default labels:
+Verified with `gh label list --limit 100` on 2026-07-27. The repository currently has GitHub's default labels:
 
 | Label | Intended use |
 | --- | --- |
