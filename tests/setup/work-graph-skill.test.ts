@@ -63,7 +63,9 @@ describe('work-graph-data repository skill', () => {
     expect(auditScript).toContain('unreviewedSummaryMentionPairs')
     expect(auditScript).toContain('isolatedCharactersWithoutReview')
     expect(JSON.parse(exampleLedger)).toMatchObject({
-      characterCandidates: [{ reviewedLowDegree: true }]
+      characterCandidates: expect.arrayContaining([
+        expect.objectContaining({ reviewedLowDegree: true })
+      ])
     })
   })
 

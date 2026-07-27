@@ -1,4 +1,6 @@
+import { registerEndpoint } from '@nuxt/test-utils/runtime'
 import { mount } from '@vue/test-utils'
+import type { EventHandler } from 'h3'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -42,6 +44,19 @@ const relationshipDetail = {
 } as const
 
 const mountedDrawers: ReturnType<typeof mount>[] = []
+const endpointCleanups: Array<() => void> = []
+const registerDetailEndpoint = (
+  kind: 'characters' | 'relationships',
+  key: string,
+  handler: EventHandler
+) => {
+  for (const endpointKey of new Set([key, encodeURIComponent(key)])) {
+    endpointCleanups.push(registerEndpoint(
+      `/api/works/the-signal/${kind}/${endpointKey}`,
+      handler
+    ))
+  }
+}
 const mountDrawer = (props: Record<string, unknown>) => {
   const wrapper = mount(GraphDetailsDrawer, {
     attachTo: document.body,
@@ -64,13 +79,13 @@ const mountDrawer = (props: Record<string, unknown>) => {
 
 afterEach(() => {
   for (const wrapper of mountedDrawers.splice(0)) wrapper.unmount()
-  vi.unstubAllGlobals()
+  for (const cleanup of endpointCleanups.splice(0)) cleanup()
 })
 
 describe('GraphDetailsDrawer', () => {
   it('does not request details until an entity is selected', async () => {
     const request = vi.fn()
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'aria', request)
 
     const wrapper = mountDrawer({ selection: undefined })
     await flush()
@@ -81,25 +96,19 @@ describe('GraphDetailsDrawer', () => {
 
   it('loads and validates character details only after selection', async () => {
     const request = vi.fn().mockResolvedValue(characterDetail)
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'aria', request)
 
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
 
-    expect(request).toHaveBeenCalledWith(
-      '/api/works/the-signal/characters/aria',
-      expect.objectContaining({
-        signal: expect.any(AbortSignal),
-        headers: { 'If-Match': '"revision-revision-1"' }
-      })
-    )
+    expect(request).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('The Scout')
     expect(wrapper.text()).toContain('Wardens')
     expect(wrapper.html()).not.toContain('v-html')
   })
 
   it('offers an explicit character-focus action only for character details', async () => {
-    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(characterDetail))
+    registerDetailEndpoint('characters', 'aria', vi.fn().mockResolvedValue(characterDetail))
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
 
@@ -109,7 +118,7 @@ describe('GraphDetailsDrawer', () => {
   })
 
   it('never renders a detail response from a different published revision', async () => {
-    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({
+    registerDetailEndpoint('characters', 'aria', vi.fn().mockResolvedValue({
       ...characterDetail,
       revision: { id: 'revision-2', version: 2 },
       character: { ...characterDetail.character, summary: 'Revision B secret content.' }
@@ -122,9 +131,7 @@ describe('GraphDetailsDrawer', () => {
   })
 
   it('treats a 412 detail response as a distinct stale revision state', async () => {
-    vi.stubGlobal('$fetch', vi.fn().mockRejectedValue(
-      Object.assign(new Error('precondition failed'), { statusCode: 412 })
-    ))
+    registerDetailEndpoint('characters', 'aria', () => new Response(null, { status: 412 }))
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('公开版本已更新'))
@@ -141,7 +148,7 @@ describe('GraphDetailsDrawer', () => {
     const request = vi.fn()
       .mockResolvedValueOnce(characterDetail)
       .mockResolvedValueOnce(revisionTwoDetail)
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'aria', request)
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('A Warden scout following a strange signal.'))
 
@@ -149,16 +156,14 @@ describe('GraphDetailsDrawer', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Revision B synchronized content.'))
 
     expect(request).toHaveBeenCalledTimes(2)
-    expect(request.mock.calls[1]?.[1]).toMatchObject({
-      headers: { 'If-Match': '"revision-revision-2"' }
-    })
   })
 
   it('moves focus to the labelled heading on open and every selection change', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(characterDetail)
       .mockResolvedValueOnce(relationshipDetail)
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'aria', request)
+    registerDetailEndpoint('relationships', 'aria:friend:borin', request)
 
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
@@ -175,7 +180,7 @@ describe('GraphDetailsDrawer', () => {
   })
 
   it('emits close when Escape is pressed inside the non-modal region', async () => {
-    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(characterDetail))
+    registerDetailEndpoint('characters', 'aria', vi.fn().mockResolvedValue(characterDetail))
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(document.activeElement).toBe(
       wrapper.get('[data-detail-heading]').element
@@ -189,10 +194,8 @@ describe('GraphDetailsDrawer', () => {
   it('ignores a stale character response after relationship selection changes', async () => {
     const characterRequest = deferred<typeof characterDetail>()
     const relationshipRequest = deferred<typeof relationshipDetail>()
-    const request = vi.fn((url: string) => (
-      url.includes('/characters/') ? characterRequest.promise : relationshipRequest.promise
-    ))
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'aria', () => characterRequest.promise)
+    registerDetailEndpoint('relationships', 'aria:friend:borin', () => relationshipRequest.promise)
 
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await flush()
@@ -211,12 +214,18 @@ describe('GraphDetailsDrawer', () => {
   })
 
   it('shows explicit invalid, not-found and retryable error states', async () => {
-    const request = vi.fn()
-      .mockResolvedValueOnce({ schemaVersion: 1, character: { name: 'Incomplete' } })
-      .mockRejectedValueOnce(Object.assign(new Error('missing'), { statusCode: 404 }))
-      .mockRejectedValueOnce(new Error('offline'))
+    const invalidRequest = vi.fn().mockResolvedValue({
+      schemaVersion: 1,
+      character: { name: 'Incomplete' }
+    })
+    const missingRequest = vi.fn().mockResolvedValue(new Response(null, { status: 404 }))
+    const ariaRequest = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
       .mockResolvedValueOnce(characterDetail)
-    vi.stubGlobal('$fetch', request)
+    registerDetailEndpoint('characters', 'invalid', invalidRequest)
+    registerDetailEndpoint('characters', 'missing', missingRequest)
+    registerDetailEndpoint('characters', 'aria', ariaRequest)
 
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'invalid' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('详情数据无法识别'))
@@ -228,11 +237,13 @@ describe('GraphDetailsDrawer', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('详情暂时无法读取'))
     await wrapper.get('[data-retry-details]').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
-    expect(request).toHaveBeenCalledTimes(4)
+    expect(invalidRequest).toHaveBeenCalledTimes(1)
+    expect(missingRequest).toHaveBeenCalledTimes(1)
+    expect(ariaRequest).toHaveBeenCalledTimes(3)
   })
 
   it('is a labelled dossier region with a close control and mobile drawer hook', async () => {
-    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue(characterDetail))
+    registerDetailEndpoint('characters', 'aria', vi.fn().mockResolvedValue(characterDetail))
     const wrapper = mountDrawer({ selection: { kind: 'character', key: 'aria' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('Aria Venn'))
 

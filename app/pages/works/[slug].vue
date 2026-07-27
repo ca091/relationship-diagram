@@ -42,6 +42,7 @@ const totalUnits = computed(() => graph.value?.work.totalUnits)
 const view = useGraphViewState(slug, totalUnits)
 const selection = ref<GraphSelection>()
 const selectedKey = computed(() => selection.value?.key)
+const detailsOpen = ref(false)
 const displayMode = ref<'graph' | 'list'>('graph')
 const workPage = ref<HTMLElement>()
 const relationshipGraph = ref<RelationshipGraphHandle>()
@@ -52,6 +53,7 @@ const returnToCatalogue = () => navigateTo('/')
 watch(slug, () => {
   graphRefreshToken.value = 0
   selection.value = undefined
+  detailsOpen.value = false
   selectionTrigger = undefined
   displayMode.value = 'graph'
 }, { flush: 'sync' })
@@ -103,53 +105,73 @@ watch([projectedGraph, selection], ([projected, selected]) => {
     : projected.relationships.some(relationship => relationship.key === selected.key)
   if (!remainsVisible) {
     selection.value = undefined
+    detailsOpen.value = false
     void restoreSelectionFocus()
   }
 }, { flush: 'sync' })
 
-const handleCharacterSelection = (key: string) => {
+const openCharacterDetails = (key: string) => {
   captureSelectionTrigger()
   selection.value = { kind: 'character', key }
+  detailsOpen.value = true
 }
 
 const handleCharacterSearch = async (key: string) => {
-  handleCharacterSelection(key)
+  toggleGraphFocus({ kind: 'character', key })
   await nextTick()
-  relationshipGraph.value?.centerOn(key)
+  if (selection.value?.kind === 'character' && selection.value.key === key) {
+    relationshipGraph.value?.centerOn(key)
+  }
 }
 
-const handleRelationshipSelection = (key: string) => {
+const openRelationshipDetails = (key: string) => {
   captureSelectionTrigger()
   selection.value = { kind: 'relationship', key }
+  detailsOpen.value = true
 }
 
-const handleGraphSelection = (selected: GraphSelection) => {
-  if (selected.kind === 'character') handleCharacterSelection(selected.key)
-  else handleRelationshipSelection(selected.key)
+const openGraphDetails = (selected: GraphSelection) => {
+  if (selected.kind === 'character') openCharacterDetails(selected.key)
+  else openRelationshipDetails(selected.key)
+}
+
+const toggleGraphFocus = (nextSelection: GraphSelection) => {
+  const isCurrent = selection.value?.kind === nextSelection.kind
+    && selection.value.key === nextSelection.key
+  selection.value = isCurrent ? undefined : nextSelection
+  detailsOpen.value = false
 }
 
 const closeDetails = () => {
-  selection.value = undefined
+  detailsOpen.value = false
   void restoreSelectionFocus()
 }
 
 const handleDetailsOpenChange = (open: boolean) => {
-  if (!open && selection.value) closeDetails()
+  if (open) {
+    detailsOpen.value = Boolean(selection.value)
+  } else if (detailsOpen.value) {
+    closeDetails()
+  }
 }
 
 const handleRevisionStale = (expectedRevisionId: string) => {
   if (graph.value?.revision.id !== expectedRevisionId) return
 
   selection.value = undefined
+  detailsOpen.value = false
   void restoreSelectionFocus()
   graphRefreshToken.value += 1
 }
 
-const clearFocus = () => {
+const clearFocus = async () => {
   view.clearFocus()
+  await nextTick()
+  relationshipGraph.value?.relayout()
 }
 
 const fitGraph = () => relationshipGraph.value?.fit()
+const relayoutGraph = () => relationshipGraph.value?.relayout()
 
 const isEditableShortcutTarget = (target: EventTarget | null) => {
   if (!(target instanceof HTMLElement)) return false
@@ -245,6 +267,7 @@ useSeoMeta({
           @select-character="handleCharacterSearch"
           @clear-focus="clearFocus"
           @fit="fitGraph"
+          @relayout="relayoutGraph"
       />
     </div>
 
@@ -280,15 +303,17 @@ useSeoMeta({
             :graph="projectedGraph"
             :layout-mode="view.state.layoutMode"
             :selected-key="selectedKey"
-            @select-character="handleCharacterSelection"
-            @select-relationship="handleRelationshipSelection"
+            @focus-character="key => toggleGraphFocus({ kind: 'character', key })"
+            @focus-relationship="key => toggleGraphFocus({ kind: 'relationship', key })"
+            @select-character="openCharacterDetails"
+            @select-relationship="openRelationshipDetails"
         />
         <GraphListFallback
             v-else
             :graph="projectedGraph"
             :unit-type="graph.work.unitType"
             :selection="selection"
-            @select="handleGraphSelection"
+            @select="openGraphDetails"
         />
         <div
             v-if="displayMode === 'graph' && projectedGraph.characters.length === 0"
@@ -301,7 +326,7 @@ useSeoMeta({
       </div>
 
       <USlideover
-          :open="Boolean(selection)"
+          :open="detailsOpen"
           side="right"
           :ui="{ content: 'w-full sm:max-w-96' }"
           @update:open="handleDetailsOpenChange"

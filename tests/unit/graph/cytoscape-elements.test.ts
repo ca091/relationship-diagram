@@ -203,6 +203,9 @@ describe('cytoscapeStyles', () => {
       'edge.is-directed',
       'node.is-selected',
       'edge.is-selected',
+      'edge.is-contextual',
+      'node.character.is-contextual',
+      'node.character[importance = 3]',
       '.is-historical',
       '.is-selected',
       '.is-muted'
@@ -216,6 +219,11 @@ describe('cytoscapeStyles', () => {
         'target-arrow-color': color
       })
     }
+
+    expect(cytoscapeStyles.find(block => block.selector === 'edge.relationship')?.style)
+      .toMatchObject({ label: '' })
+    expect(cytoscapeStyles.find(block => block.selector === 'edge.is-contextual')?.style)
+      .toMatchObject({ label: 'data(label)', 'min-zoomed-font-size': 3 })
 
     for (const block of cytoscapeStyles) {
       expect(Object.values(block.style)).not.toContain(undefined)

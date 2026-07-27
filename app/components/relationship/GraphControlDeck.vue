@@ -42,6 +42,7 @@ const emit = defineEmits<{
   'select-character': [key: string]
   'clear-focus': []
   'fit': []
+  'relayout': []
 }>()
 
 const borderlessFieldUi = {
@@ -258,6 +259,17 @@ const handleModalOpen = (open: boolean) => {
             :aria-pressed="layoutMode === 'free'"
             :class="layoutMode === 'free' ? 'font-bold' : ''"
             @click="emit('update:layout-mode', 'free')"
+        />
+      </UTooltip>
+      <UTooltip text="自动整理布局">
+        <UButton
+            data-relayout
+            color="neutral"
+            variant="link"
+            size="xs"
+            icon="i-lucide-wand-sparkles"
+            aria-label="自动整理布局"
+            @click="emit('relayout')"
         />
       </UTooltip>
     </section>

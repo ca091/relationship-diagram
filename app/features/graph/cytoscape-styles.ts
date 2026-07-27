@@ -38,7 +38,22 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
       'text-margin-y': 8,
       'text-outline-color': '#f8faf8',
       'text-outline-width': 3,
-      'font-size': 12
+      'font-size': 12,
+      'min-zoomed-font-size': 8
+    }
+  },
+  {
+    selector: 'node.character[importance = 3]',
+    style: {
+      'font-size': 14,
+      'font-weight': 700,
+      'min-zoomed-font-size': 4
+    }
+  },
+  {
+    selector: 'node.character.is-contextual',
+    style: {
+      'min-zoomed-font-size': 4
     }
   },
   {
@@ -53,7 +68,8 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
       'compound-sizing-wrt-labels': 'include',
       'text-valign': 'top',
       'text-halign': 'center',
-      'font-size': 14
+      'font-size': 14,
+      'min-zoomed-font-size': 7
     }
   },
   {
@@ -62,8 +78,10 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
       width: 2,
       'line-color': '#738278',
       'curve-style': 'bezier',
-      label: 'data(label)',
+      label: '',
+      opacity: 0.52,
       'font-size': 10,
+      'min-zoomed-font-size': 7,
       'text-background-color': '#f8faf8',
       'text-background-opacity': 1,
       'text-background-padding': '2px'
@@ -86,10 +104,24 @@ export const cytoscapeStyles: cytoscape.StylesheetJson = [
   {
     selector: 'edge.is-selected',
     style: {
-      width: 5
+      width: 5,
+      label: 'data(label)',
+      'min-zoomed-font-size': 3,
+      opacity: 1,
+      'z-index': 10
+    }
+  },
+  {
+    selector: 'edge.is-contextual',
+    style: {
+      width: 3,
+      label: 'data(label)',
+      'min-zoomed-font-size': 3,
+      opacity: 1,
+      'z-index': 9
     }
   },
   { selector: '.is-historical', style: { opacity: 0.55 } },
-  { selector: '.is-muted', style: { opacity: 0.25 } },
+  { selector: '.is-muted', style: { opacity: 0.1 } },
   { selector: '.is-selected', style: { opacity: 1 } }
 ]

@@ -14,12 +14,14 @@ mockNuxtImport('navigateTo', () => navigateToMock)
 
 const relationshipGraphFit = vi.fn()
 const relationshipGraphCenterOn = vi.fn(() => true)
+const relationshipGraphRelayout = vi.fn()
 
 mockComponent('RelationshipGraph', {
   name: 'RelationshipGraph',
   props: ['graph', 'layoutMode', 'selectedKey'],
+  emits: ['focus-character', 'focus-relationship', 'select-character', 'select-relationship'],
   setup(props, { expose }) {
-    expose({ fit: relationshipGraphFit, centerOn: relationshipGraphCenterOn, relayout: vi.fn() })
+    expose({ fit: relationshipGraphFit, centerOn: relationshipGraphCenterOn, relayout: relationshipGraphRelayout })
     return () => h('div', {
       'data-projected-graph': '',
       'data-character-count': props.graph.characters.length,
@@ -55,6 +57,7 @@ beforeEach(() => {
   relationshipGraphFit.mockReset()
   relationshipGraphCenterOn.mockReset()
   relationshipGraphCenterOn.mockReturnValue(true)
+  relationshipGraphRelayout.mockReset()
 })
 
 afterEach(() => {
@@ -466,7 +469,7 @@ describe('public work graph page', () => {
       emits: [
         'update:unit', 'request-full', 'confirm-full', 'cancel-full', 'return-progress',
         'update:faction-keys', 'update:relationship-types', 'update:layout-mode',
-        'update:display-mode', 'select-character', 'clear-focus', 'fit'
+        'update:display-mode', 'select-character', 'clear-focus', 'fit', 'relayout'
       ],
       template: '<div data-control-deck :data-mode="mode" :data-unit="unit" :data-display-mode="displayMode" :data-character-count="characterCount" :data-relationship-count="relationshipCount" />'
     }),
@@ -547,6 +550,10 @@ describe('public work graph page', () => {
       deck.vm.$emit('fit')
       await flush()
       expect(relationshipGraphFit).toHaveBeenCalledTimes(1)
+
+      deck.vm.$emit('relayout')
+      await flush()
+      expect(relationshipGraphRelayout).toHaveBeenCalledTimes(1)
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))
       await flush()
@@ -648,6 +655,8 @@ describe('public work graph page', () => {
         'data-layout-mode': 'free'
       })
 
+      wrapper.findComponent({ name: 'RelationshipGraph' }).vm.$emit('select-character', 'cato')
+      await flush()
       wrapper.findComponent(quietStubs.GraphDetailsDrawer).vm.$emit('focus-character', 'cato')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
@@ -658,23 +667,24 @@ describe('public work graph page', () => {
       deck.vm.$emit('clear-focus')
       await flush()
       expect(wrapper.get('[data-projected-graph]').attributes('data-character-count')).toBe('3')
+      expect(relationshipGraphRelayout).toHaveBeenCalledTimes(1)
     } finally {
       unregister()
     }
   })
 
-  it('opens details in a controlled slideover and closes without changing the graph projection', async () => {
+  it('closes details while preserving the selected graph focus and can reopen it', async () => {
     const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
     try {
       const wrapper = await trackedMountSuspended(WorkPage, {
         route: '/works/the-signal?unit=3',
         global: { stubs: quietStubs }
       })
-      const deck = wrapper.findComponent(quietStubs.GraphControlDeck)
+      const graphCanvas = wrapper.findComponent({ name: 'RelationshipGraph' })
       const slideover = wrapper.findComponent(quietStubs.USlideover)
 
       expect(slideover.props('open')).toBe(false)
-      deck.vm.$emit('select-character', 'cato')
+      graphCanvas.vm.$emit('select-character', 'cato')
       await flush()
 
       expect(slideover.props('open')).toBe(true)
@@ -690,8 +700,59 @@ describe('public work graph page', () => {
       expect(wrapper.get('[data-projected-graph]').attributes()).toMatchObject({
         'data-character-count': '3',
         'data-relationship-count': '2',
-        'data-selected-key': ''
+        'data-selected-key': 'cato'
       })
+
+      graphCanvas.vm.$emit('select-character', 'cato')
+      await flush()
+      expect(slideover.props('open')).toBe(true)
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
+
+      graphCanvas.vm.$emit('select-relationship', 'aria:friend:borin')
+      await flush()
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key'))
+        .toBe('aria:friend:borin')
+
+      slideover.vm.$emit('update:open', false)
+      await flush()
+      expect(slideover.props('open')).toBe(false)
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key'))
+        .toBe('aria:friend:borin')
+    } finally {
+      unregister()
+    }
+  })
+
+  it('toggles graph focus on single clicks and opens details only on double click', async () => {
+    const unregister = registerEndpoint('/api/works/the-signal/graph', () => fictionalWork)
+    try {
+      const wrapper = await trackedMountSuspended(WorkPage, {
+        route: '/works/the-signal?unit=3',
+        global: { stubs: quietStubs }
+      })
+      const graphCanvas = wrapper.findComponent({ name: 'RelationshipGraph' })
+      const slideover = wrapper.findComponent(quietStubs.USlideover)
+
+      graphCanvas.vm.$emit('focus-character', 'cato')
+      await flush()
+      expect(slideover.props('open')).toBe(false)
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('cato')
+
+      graphCanvas.vm.$emit('focus-character', 'cato')
+      await flush()
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key')).toBe('')
+
+      graphCanvas.vm.$emit('focus-relationship', 'aria:friend:borin')
+      await flush()
+      expect(slideover.props('open')).toBe(false)
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key'))
+        .toBe('aria:friend:borin')
+
+      graphCanvas.vm.$emit('select-relationship', 'aria:friend:borin')
+      await flush()
+      expect(slideover.props('open')).toBe(true)
+      expect(wrapper.get('[data-projected-graph]').attributes('data-selected-key'))
+        .toBe('aria:friend:borin')
     } finally {
       unregister()
     }
@@ -780,7 +841,7 @@ describe('public work graph page', () => {
         route: '/works/stale-snapshot?unit=2',
         global: { stubs: quietStubs }
       })
-      wrapper.findComponent(quietStubs.GraphControlDeck).vm.$emit('select-character', 'aria')
+      wrapper.findComponent({ name: 'RelationshipGraph' }).vm.$emit('select-character', 'aria')
       await flush()
       const detail = wrapper.findComponent(quietStubs.GraphDetailsDrawer)
       expect(detail.props('expectedRevisionId')).toBe('revision-1')

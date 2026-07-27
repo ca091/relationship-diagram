@@ -16,7 +16,8 @@ const { cytoscapeFactory, loadCytoscape } = vi.hoisted(() => ({
 vi.mock('cytoscape', () => ({ default: cytoscapeFactory }))
 vi.mock('../../app/features/graph/load-cytoscape', () => ({ loadCytoscape }))
 
-type InteractionHandler = (event: { target: FakeElement }) => void
+type InteractionType = 'tap' | 'select' | 'dbltap'
+type InteractionHandler = (event: { type: InteractionType, target: FakeElement }) => void
 type Point = { x: number, y: number }
 
 class FakeElement {
@@ -180,7 +181,7 @@ class FakeCore {
     this.element(id)?.position(position)
   }
 
-  dispatch(type: 'tap' | 'select', target: FakeElement) {
+  dispatch(type: InteractionType, target: FakeElement) {
     this.dispatchedEvents.push(`${type}:${String(target.data('id'))}`)
     for (const listener of this.listeners) {
       if (!listener.events.split(' ').includes(type)) continue
@@ -188,11 +189,11 @@ class FakeCore {
       if (listener.selector === 'node.character, edge.relationship'
         && kind !== 'character'
         && kind !== 'relationship') continue
-      listener.handler({ target })
+      listener.handler({ type, target })
     }
   }
 
-  trigger(type: 'tap' | 'select', id: string) {
+  trigger(type: InteractionType, id: string) {
     const target = this.element(id)
     if (!target) return
 
@@ -202,12 +203,29 @@ class FakeCore {
       this.dispatch('select', target)
       return
     }
+    if (type === 'dbltap') {
+      this.dispatch('dbltap', target)
+      return
+    }
     target.select()
   }
 }
 
 const fullGraph = () => projectGraph(fictionalWork, { mode: 'full', unit: 1 })
 const progressGraph = (unit: number) => projectGraph(fictionalWork, { mode: 'progress', unit })
+const denseGraph = () => {
+  const graph = fullGraph()
+  const relationship = graph.relationships[0]
+  if (!relationship) throw new Error('Expected a relationship fixture')
+
+  return {
+    ...graph,
+    relationships: Array.from({ length: 50 }, (_, index) => ({
+      ...relationship,
+      key: `${relationship.key}:${index}`
+    }))
+  }
+}
 
 let latestCore: FakeCore
 
@@ -321,7 +339,7 @@ describe('RelationshipGraph', () => {
     wrapper.unmount()
   })
 
-  it('falls back to deterministic auto-layout when saved positions do not cover every character', async () => {
+  it('falls back to a fresh compound-aware auto-layout when saved positions are incomplete', async () => {
     const graph = projectGraph({
       ...fictionalWork,
       layouts: {
@@ -337,7 +355,25 @@ describe('RelationshipGraph', () => {
     await flushPromises()
 
     expect(cytoscapeFactory).toHaveBeenCalledWith(expect.objectContaining({
-      layout: expect.objectContaining({ name: 'cose', animate: false, randomize: false })
+      layout: expect.objectContaining({
+        name: 'fcose',
+        quality: 'default',
+        animate: false,
+        randomize: true
+      })
+    }))
+
+    wrapper.unmount()
+  })
+
+  it('automatically rearranges dense graphs even when legacy saved positions are complete', async () => {
+    const wrapper = mount(RelationshipGraph, {
+      props: { graph: denseGraph(), layoutMode: 'faction' }
+    })
+    await flushPromises()
+
+    expect(cytoscapeFactory).toHaveBeenCalledWith(expect.objectContaining({
+      layout: expect.objectContaining({ name: 'fcose', randomize: true })
     }))
 
     wrapper.unmount()
@@ -420,15 +456,18 @@ describe('RelationshipGraph', () => {
     await wrapper.setProps({ layoutMode: 'free' })
     expect(latestCore.layout).toHaveBeenCalledTimes(1)
     expect(latestCore.layout).toHaveBeenLastCalledWith(expect.objectContaining({
-      name: 'cose',
+      name: 'fcose',
+      quality: 'default',
       animate: false,
-      randomize: false
+      randomize: true
     }))
     expect(latestCore.layoutRun).toHaveBeenCalledTimes(1)
 
     wrapper.vm.relayout()
+    await nextTick()
     expect(latestCore.layout).toHaveBeenCalledTimes(2)
     expect(latestCore.layoutRun).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-relationship-graph]').attributes('data-layout-run-count')).toBe('1')
 
     wrapper.unmount()
   })
@@ -500,7 +539,7 @@ describe('RelationshipGraph', () => {
     wrapper.unmount()
   })
 
-  it('emits bare stable keys for character and relationship interactions only', async () => {
+  it('separates single-click focus from double-click details interactions', async () => {
     const wrapper = mount(RelationshipGraph, {
       props: { graph: fullGraph(), layoutMode: 'faction' }
     })
@@ -508,10 +547,13 @@ describe('RelationshipGraph', () => {
 
     latestCore.trigger('tap', 'character:aria')
     latestCore.trigger('select', 'relationship:aria:friend:borin')
+    latestCore.trigger('dbltap', 'relationship:aria:friend:borin')
     latestCore.trigger('tap', 'faction:wardens')
     latestCore.trigger('tap', 'missing-background')
 
-    expect(wrapper.emitted('select-character')).toEqual([['aria']])
+    expect(wrapper.emitted('focus-character')).toEqual([['aria']])
+    expect(wrapper.emitted('focus-relationship')).toEqual([['aria:friend:borin']])
+    expect(wrapper.emitted('select-character')).toBeUndefined()
     expect(wrapper.emitted('select-relationship')).toEqual([['aria:friend:borin']])
 
     wrapper.unmount()
@@ -527,16 +569,26 @@ describe('RelationshipGraph', () => {
     expect(wrapper.emitted('select-character')).toBeUndefined()
     expect(latestCore.element('character:aria')?.selected).toBe(true)
     expect(latestCore.element('character:aria')?.classes.has('is-selected')).toBe(true)
+    expect(latestCore.element('relationship:aria:friend:borin')?.classes.has('is-contextual')).toBe(true)
+    expect(latestCore.element('relationship:aria:enemy:cato')?.classes.has('is-contextual')).toBe(true)
+    expect(latestCore.element('character:borin')?.classes.has('is-contextual')).toBe(true)
+    expect(latestCore.element('character:cato')?.classes.has('is-contextual')).toBe(true)
 
     await wrapper.setProps({ selectedKey: 'aria:friend:borin' })
     expect(latestCore.dispatchedEvents).toContain('select:relationship:aria:friend:borin')
     expect(wrapper.emitted('select-relationship')).toBeUndefined()
     expect(latestCore.element('character:aria')?.selected).toBe(false)
     expect(latestCore.element('relationship:aria:friend:borin')?.selected).toBe(true)
+    expect(latestCore.element('character:aria')?.classes.has('is-muted')).toBe(false)
+    expect(latestCore.element('character:aria')?.classes.has('is-contextual')).toBe(true)
+    expect(latestCore.element('character:borin')?.classes.has('is-muted')).toBe(false)
+    expect(latestCore.element('character:borin')?.classes.has('is-contextual')).toBe(true)
+    expect(latestCore.element('character:cato')?.classes.has('is-muted')).toBe(true)
+    expect(latestCore.element('relationship:aria:enemy:cato')?.classes.has('is-muted')).toBe(true)
 
     wrapper.unmount()
 
-    expect(latestCore.off).toHaveBeenCalledTimes(1)
+    expect(latestCore.off).toHaveBeenCalledTimes(2)
     expect(latestCore.destroy).toHaveBeenCalledTimes(1)
   })
 })

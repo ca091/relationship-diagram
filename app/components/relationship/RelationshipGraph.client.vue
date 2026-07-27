@@ -17,6 +17,8 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'focus-character': [key: string]
+  'focus-relationship': [key: string]
   'select-character': [key: string]
   'select-relationship': [key: string]
 }>()
@@ -26,6 +28,7 @@ const isLoading = ref(false)
 const loadFailed = ref(false)
 const nodeCount = ref(0)
 const edgeCount = ref(0)
+const layoutRunCount = ref(0)
 let graphCore: cytoscape.Core | undefined
 let resizeObserver: ResizeObserver | undefined
 let disposed = false
@@ -33,7 +36,8 @@ let syncingSelection = false
 let lastInteraction: string | undefined
 
 const interactionSelector = 'node.character, edge.relationship'
-const interactionEvents = 'tap select'
+const focusInteractionEvents = 'tap select'
+const detailInteractionEvents = 'dbltap'
 
 interface InteractionTarget {
   data: (key: string) => unknown
@@ -46,6 +50,26 @@ const isInteractionTarget = (value: unknown): value is InteractionTarget => (
   && typeof value.data === 'function'
 )
 
+interface GraphInteraction {
+  kind: 'character' | 'relationship'
+  stableKey: string
+}
+
+const graphInteraction = (value: unknown): GraphInteraction | undefined => {
+  if (!isInteractionTarget(value)) return undefined
+
+  const kind = value.data('kind')
+  const stableKey = kind === 'character'
+    ? value.data('characterKey')
+    : kind === 'relationship'
+      ? value.data('relationshipKey')
+      : undefined
+
+  return (kind === 'character' || kind === 'relationship') && typeof stableKey === 'string'
+    ? { kind, stableKey }
+    : undefined
+}
+
 const hasCompleteSavedPositions = (
   graph: ProjectedGraph,
   layoutMode: CytoscapeLayoutMode
@@ -57,33 +81,53 @@ const hasCompleteSavedPositions = (
   ))
 )
 
+const isDenseGraph = (graph: ProjectedGraph) => (
+  graph.relationships.length >= 50
+  && graph.relationships.length >= graph.characters.length * 2
+)
+
 const presetLayout: cytoscape.LayoutOptions = {
   name: 'preset',
   fit: true,
   padding: 32
 }
 
-const autoLayout = (layoutMode: CytoscapeLayoutMode): cytoscape.LayoutOptions => ({
-  name: 'cose',
-  animate: false,
-  randomize: false,
-  fit: true,
-  padding: 32,
-  ...(layoutMode === 'faction'
-    ? {
-        // CoSE is compound-aware; fixed forces keep faction clusters repeatable.
-        nestingFactor: 1.2,
-        nodeRepulsion: 8000,
-        idealEdgeLength: 110
-      }
-    : {
-        nodeRepulsion: 6500,
-        idealEdgeLength: 96
-      })
-})
+const autoLayout = (layoutMode: CytoscapeLayoutMode): cytoscape.LayoutOptions => {
+  const options = {
+    name: 'fcose',
+    quality: 'default',
+    animate: false,
+    randomize: true,
+    fit: true,
+    padding: 64,
+    numIter: 2500,
+    tile: true,
+    ...(layoutMode === 'faction'
+      ? {
+          nodeSeparation: 100,
+          nestingFactor: 0.8,
+          nodeRepulsion: () => 11000,
+          idealEdgeLength: (edge: cytoscape.EdgeSingular) => (
+            edge.data('strength') === 3 ? 120 : 170
+          )
+        }
+      : {
+          nodeSeparation: 80,
+          nodeRepulsion: () => 8500,
+          idealEdgeLength: (edge: cytoscape.EdgeSingular) => (
+            edge.data('strength') === 3 ? 105 : 145
+          )
+        })
+  }
+
+  // Cytoscape core types cannot know options supplied by registered layout extensions.
+  return options as cytoscape.LayoutOptions
+}
 
 const layoutFor = (graph: ProjectedGraph, layoutMode: CytoscapeLayoutMode) => (
-  hasCompleteSavedPositions(graph, layoutMode) ? presetLayout : autoLayout(layoutMode)
+  hasCompleteSavedPositions(graph, layoutMode) && !isDenseGraph(graph)
+    ? presetLayout
+    : autoLayout(layoutMode)
 )
 
 const stableHash = (value: string) => {
@@ -178,11 +222,38 @@ const syncSelection = (stableKey = props.selectedKey) => {
 
   syncingSelection = true
   try {
-    core.elements().removeClass('is-selected').unselect()
+    core.elements().removeClass('is-selected is-contextual is-muted').unselect()
     if (!stableKey) return
 
-    const selected = collectionForStableKey(core, stableKey)
-    if (selected.length > 0) selected.addClass('is-selected').select()
+    const selectedCharacter = core.getElementById(`character:${stableKey}`)
+    const selectedRelationship = core.getElementById(`relationship:${stableKey}`)
+    const selected = selectedCharacter.length > 0 ? selectedCharacter : selectedRelationship
+    if (selected.length === 0) return
+
+    core.nodes('.character').addClass('is-muted')
+    core.edges('.relationship').addClass('is-muted')
+    selected.removeClass('is-muted').addClass('is-selected').select()
+
+    if (selectedCharacter.length > 0) {
+      const characterId = `character:${stableKey}`
+      core.edges('.relationship').forEach((edge) => {
+        const source = edge.data('source')
+        const target = edge.data('target')
+        if (source !== characterId && target !== characterId) return
+
+        edge.removeClass('is-muted').addClass('is-contextual')
+        const neighbourId = source === characterId ? target : source
+        if (typeof neighbourId === 'string') {
+          core.getElementById(neighbourId).removeClass('is-muted').addClass('is-contextual')
+        }
+      })
+    } else {
+      const relationship = props.graph.relationships.find(candidate => candidate.key === stableKey)
+      if (relationship) {
+        core.getElementById(`character:${relationship.sourceKey}`).removeClass('is-muted').addClass('is-contextual')
+        core.getElementById(`character:${relationship.targetKey}`).removeClass('is-muted').addClass('is-contextual')
+      }
+    }
   } finally {
     syncingSelection = false
   }
@@ -191,17 +262,9 @@ const syncSelection = (stableKey = props.selectedKey) => {
 const handleInteraction: cytoscape.EventHandler = (event) => {
   if (syncingSelection) return
 
-  const target: unknown = event.target
-  if (!isInteractionTarget(target)) return
-
-  const kind: unknown = target.data('kind')
-  const stableKey: unknown = kind === 'character'
-    ? target.data('characterKey')
-    : kind === 'relationship'
-      ? target.data('relationshipKey')
-      : undefined
-
-  if (typeof stableKey !== 'string') return
+  const interactionTarget = graphInteraction(event.target)
+  if (!interactionTarget) return
+  const { kind, stableKey } = interactionTarget
 
   const interaction = `${kind}:${stableKey}`
   if (lastInteraction === interaction) return
@@ -209,6 +272,18 @@ const handleInteraction: cytoscape.EventHandler = (event) => {
   queueMicrotask(() => {
     if (lastInteraction === interaction) lastInteraction = undefined
   })
+
+  syncSelection(props.selectedKey === stableKey ? undefined : stableKey)
+  if (kind === 'character') emit('focus-character', stableKey)
+  if (kind === 'relationship') emit('focus-relationship', stableKey)
+}
+
+const handleDetailInteraction: cytoscape.EventHandler = (event) => {
+  if (syncingSelection) return
+
+  const interactionTarget = graphInteraction(event.target)
+  if (!interactionTarget) return
+  const { kind, stableKey } = interactionTarget
 
   syncSelection(stableKey)
   if (kind === 'character') emit('select-character', stableKey)
@@ -233,7 +308,11 @@ const replaceElements = () => {
 }
 
 const relayout = () => {
-  graphCore?.layout(autoLayout(props.layoutMode)).run()
+  const core = graphCore
+  if (!core) return
+
+  layoutRunCount.value += 1
+  core.layout(autoLayout(props.layoutMode)).run()
 }
 
 const fit = () => {
@@ -282,7 +361,8 @@ const initializeGraph = async () => {
       style: cytoscapeStyles,
       layout: layoutFor(props.graph, props.layoutMode)
     })
-    initializedCore.on(interactionEvents, interactionSelector, handleInteraction)
+    initializedCore.on(focusInteractionEvents, interactionSelector, handleInteraction)
+    initializedCore.on(detailInteractionEvents, interactionSelector, handleDetailInteraction)
     interactionsBound = true
     graphCore = initializedCore
     syncRenderDiagnostics(initializedCore)
@@ -292,7 +372,8 @@ const initializeGraph = async () => {
     if (initializedCore) {
       try {
         if (interactionsBound) {
-          initializedCore.off(interactionEvents, interactionSelector, handleInteraction)
+          initializedCore.off(focusInteractionEvents, interactionSelector, handleInteraction)
+          initializedCore.off(detailInteractionEvents, interactionSelector, handleDetailInteraction)
         }
         initializedCore.destroy()
       } catch (cleanupError) {
@@ -344,7 +425,8 @@ onBeforeUnmount(() => {
   const core = graphCore
   if (!core) return
 
-  core.off(interactionEvents, interactionSelector, handleInteraction)
+  core.off(focusInteractionEvents, interactionSelector, handleInteraction)
+  core.off(detailInteractionEvents, interactionSelector, handleDetailInteraction)
   core.destroy()
   graphCore = undefined
   nodeCount.value = 0
@@ -364,6 +446,8 @@ onBeforeUnmount(() => {
       :aria-busy="isLoading || undefined"
       :data-node-count="nodeCount"
       :data-edge-count="edgeCount"
+      :data-layout-run-count="layoutRunCount"
+      :data-selected-key="selectedKey"
     />
     <div
       v-if="loadFailed"

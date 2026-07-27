@@ -162,11 +162,13 @@ describe('GraphControlDeck', () => {
     }>
     characterItems[0]?.onSelect(new Event('select'))
     await wrapper.get('[data-view-list]').trigger('click')
+    await wrapper.get('[data-relayout]').trigger('click')
     await nextTick()
 
     expect(wrapper.emitted('update:unit')?.at(-1)).toEqual([3])
     expect(wrapper.emitted('select-character')?.at(-1)).toEqual(['aria'])
     expect(wrapper.emitted('update:display-mode')?.at(-1)).toEqual(['list'])
+    expect(wrapper.emitted('relayout')).toHaveLength(1)
   })
 
   it('keeps full-graph access behind confirmation and labels the progress control', async () => {
