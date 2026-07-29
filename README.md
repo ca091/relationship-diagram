@@ -57,32 +57,80 @@ AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound no
 
 ## 本地开发
 
-### 环境要求
+### 首次启动
+
+开始前请安装：
 
 - Node.js 22（与 CI 一致）
 - pnpm 10.29.3
-- Docker Desktop（推荐），或其他可访问的 PostgreSQL 17 实例
-- Playwright Chromium（仅运行 E2E 时需要）
+- Docker Desktop（推荐）
 
-仓库提供 `compose.yaml`，默认只容器化 PostgreSQL；Nuxt 开发服务器仍直接运行在宿主机。部署产物是 Nitro `node-server`，当前没有应用 Dockerfile。
+> [!IMPORTANT]
+> 应用依赖 PostgreSQL。只运行 `pnpm dev` 虽然能启动 Nuxt，但访问页面时 `/api/works` 会因为无法连接 `127.0.0.1:5432` 而报错。请先启动数据库并执行迁移。
 
-### 安装与数据库
+在仓库根目录按顺序执行以下步骤。
+
+1. 安装依赖：
 
 ```bash
 pnpm install --frozen-lockfile
-cp .env.example .env
-docker compose up -d db
 ```
 
-Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在 `postgres-data` 命名卷，并在首次创建空卷时初始化开发库 `relationship_diagram` 和隔离测试库 `relationship_diagram_test`。可以用下面的命令确认服务健康：
+2. 创建本地环境变量文件：
+
+如果已经有 `.env`，跳过这一步，不要覆盖现有配置。
 
 ```bash
-docker compose ps
+cp .env.example .env
 ```
 
-关闭 Docker Desktop 后，依赖数据库的公开 API、内容 CLI、集成测试和 E2E 都无法正常运行；已启动的 Nuxt 进程本身可能仍在，但读取作品会失败。命名卷会在容器重建后保留数据，普通 `docker compose down` 不会删除它。
+示例配置会让应用连接 Compose 提供的开发数据库 `relationship_diagram`。
 
-如果不用 Compose，也可以连接本机或托管 PostgreSQL。使用本机命令行创建数据库时执行：
+3. 打开 Docker Desktop，等待 Docker Engine 启动完成，然后启动 PostgreSQL：
+
+```bash
+docker compose up -d --wait db
+```
+
+`--wait` 会等到数据库通过健康检查后再退出。可以再运行 `docker compose ps`，确认 `db` 的状态包含 `healthy`。如果当前 Docker Compose 版本不支持 `--wait`，改为运行 `docker compose up -d db`，然后用 `docker compose ps` 等待数据库健康。
+
+4. 将数据库结构迁移到最新版本：
+
+```bash
+pnpm db:migrate
+```
+
+5. 启动 Nuxt 开发服务器：
+
+```bash
+pnpm dev
+```
+
+浏览器打开 `http://localhost:3000`。全新数据库还没有作品数据，因此页面会显示空目录，这是正常现象；需要通过 Skill 和 `graph:data create` 写入首个完整快照后才会出现作品。
+
+首次安装后，日常启动通常只需要：
+
+```bash
+docker compose up -d --wait db
+pnpm db:migrate
+pnpm dev
+```
+
+其中 `pnpm db:migrate` 可以重复安全执行，也能确保拉取包含新迁移的代码后数据库结构保持最新。Compose 只容器化 PostgreSQL，Nuxt 仍直接运行在宿主机。
+
+### 数据库说明
+
+Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在 `postgres-data` 命名卷，并在首次创建空卷时初始化开发库 `relationship_diagram` 和隔离测试库 `relationship_diagram_test`。普通 `docker compose down` 不会删除命名卷中的数据。
+
+停止本地服务：
+
+```bash
+docker compose down
+```
+
+不要在只是停止服务时添加 `--volumes`，否则会删除本地数据库数据。关闭 Docker Desktop 后，公开 API、内容 CLI、集成测试和 E2E 都无法正常运行；已启动的 Nuxt 进程本身可能仍在，但读取作品会失败。
+
+如果不用 Compose，也可以连接本机或托管的 PostgreSQL 17。先在 `.env` 中把 `DATABASE_URL` 和 `TEST_DATABASE_URL` 改为实际连接地址；使用本机命令行创建默认数据库时可执行：
 
 ```bash
 createdb -h 127.0.0.1 -U postgres relationship_diagram
@@ -96,13 +144,14 @@ pnpm db:migrate
 DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test pnpm db:migrate
 ```
 
-启动应用：
+### 常见启动问题
 
-```bash
-pnpm dev
-```
+- `connect ECONNREFUSED 127.0.0.1:5432`：PostgreSQL 没有运行。打开 Docker Desktop，执行 `docker compose up -d --wait db`，确认 `docker compose ps` 显示 `healthy` 后刷新页面。
+- `relation "works" does not exist`：数据库已经启动，但还没有应用迁移。执行 `pnpm db:migrate`。
+- `port is already allocated` 或端口 `5432` 被占用：已有 PostgreSQL 或其他服务占用了端口。停止冲突服务，或者改用该 PostgreSQL 并同步修改 `.env` 中的连接地址。
+- 页面正常打开但作品目录为空：全新数据库的预期状态，不是启动失败。
 
-默认地址为 `http://localhost:3000`。全新数据库的公开目录为空，需要通过 Skill 和 `graph:data create` 写入首个完整快照。
+Playwright Chromium 只在运行 E2E 时需要安装。部署产物是 Nitro `node-server`，当前没有应用 Dockerfile。
 
 ### 环境变量
 
@@ -122,7 +171,7 @@ pnpm dev
 
 仓库 Skill 位于 [`.agents/skills/work-graph-data/SKILL.md`](.agents/skills/work-graph-data/SKILL.md)。它负责确认准确作品或改编范围、研究来源、生成包含 evidence 的完整快照、调用 CLI，并验证公开图谱。
 
-第一次创建作品时，直接参考[一句话使用 `$work-graph-data`](docs/creating-work-graph-data.md)。Prompt 示例只在该指南维护，避免与 README 重复。
+第一次创建作品时，直接参考[一句话使用 `$work-graph-data`](docs/creating-work-graph-data.md)。
 
 更新会先读取当前完整快照并保留稳定 key；提交的是完整替换快照，不是局部 patch。远程创建、更新或导入必须先展示目标和摘要并获得确认；删除必须显式确认完全一致的 `slug`。
 
