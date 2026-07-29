@@ -66,7 +66,7 @@ AI 只生成领域快照，不生成 Cytoscape 专用 ID、classes、compound no
 - Docker Desktop（推荐）
 
 > [!IMPORTANT]
-> 应用依赖 PostgreSQL。只运行 `pnpm dev` 虽然能启动 Nuxt，但访问页面时 `/api/works` 会因为无法连接 `127.0.0.1:5432` 而报错。请先启动数据库并执行迁移。
+> 应用依赖 PostgreSQL。本地日常开发请使用 `pnpm dev:local`；`pnpm dev` 只启动 Nuxt，要求数据库已经可用，否则访问页面时 `/api/works` 会因为无法连接 `127.0.0.1:5432` 而报错。
 
 在仓库根目录按顺序执行以下步骤。
 
@@ -86,41 +86,27 @@ cp .env.example .env
 
 示例配置会让应用连接 Compose 提供的开发数据库 `relationship_diagram`。
 
-3. 打开 Docker Desktop，等待 Docker Engine 启动完成，然后启动 PostgreSQL：
+3. 打开 Docker Desktop，等待 Docker Engine 启动完成，然后一键启动本地数据库、执行迁移并启动 Nuxt：
 
 ```bash
-docker compose up -d --wait db
+pnpm dev:local
 ```
 
-`--wait` 会等到数据库通过健康检查后再退出。可以再运行 `docker compose ps`，确认 `db` 的状态包含 `healthy`。如果当前 Docker Compose 版本不支持 `--wait`，改为运行 `docker compose up -d db`，然后用 `docker compose ps` 等待数据库健康。
-
-4. 将数据库结构迁移到最新版本：
-
-```bash
-pnpm db:migrate
-```
-
-5. 启动 Nuxt 开发服务器：
-
-```bash
-pnpm dev
-```
+该命令会创建或复用固定名称的数据库卷，等待 PostgreSQL 通过健康检查，应用尚未执行的数据库迁移，然后启动 Nuxt。迁移可以重复安全执行，也能确保拉取包含新迁移的代码后数据库结构保持最新。
 
 浏览器打开 `http://localhost:3000`。全新数据库还没有作品数据，因此页面会显示空目录，这是正常现象；需要通过 Skill 和 `graph:data create` 写入首个完整快照后才会出现作品。
 
-首次安装后，日常启动通常只需要：
+以后日常启动仍然使用同一个命令：
 
 ```bash
-docker compose up -d --wait db
-pnpm db:migrate
-pnpm dev
+pnpm dev:local
 ```
 
-其中 `pnpm db:migrate` 可以重复安全执行，也能确保拉取包含新迁移的代码后数据库结构保持最新。Compose 只容器化 PostgreSQL，Nuxt 仍直接运行在宿主机。
+Compose 只容器化 PostgreSQL，Nuxt 仍直接运行在宿主机。
 
 ### 数据库说明
 
-Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在 `postgres-data` 命名卷，并在首次创建空卷时初始化开发库 `relationship_diagram` 和隔离测试库 `relationship_diagram_test`。普通 `docker compose down` 不会删除命名卷中的数据。
+Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在固定名称的外部卷 `relationship-diagram-postgres-data`，并在首次创建空卷时初始化开发库 `relationship_diagram` 和隔离测试库 `relationship_diagram_test`。普通 `docker compose down`、`docker compose down --volumes`、容器重建或仓库目录改名都会继续复用该卷，不会删除其中的数据。
 
 停止本地服务：
 
@@ -128,7 +114,7 @@ Compose 将 PostgreSQL 17 暴露在 `127.0.0.1:5432`，把数据保存在 `postg
 docker compose down
 ```
 
-不要在只是停止服务时添加 `--volumes`，否则会删除本地数据库数据。关闭 Docker Desktop 后，公开 API、内容 CLI、集成测试和 E2E 都无法正常运行；已启动的 Nuxt 进程本身可能仍在，但读取作品会失败。
+不要手动执行 `docker volume rm relationship-diagram-postgres-data`，否则会删除本地数据库数据。关闭 Docker Desktop 后，公开 API、内容 CLI、集成测试和 E2E 都无法正常运行；已启动的 Nuxt 进程本身可能仍在，但读取作品会失败。
 
 如果不用 Compose，也可以连接本机或托管的 PostgreSQL 17。先在 `.env` 中把 `DATABASE_URL` 和 `TEST_DATABASE_URL` 改为实际连接地址；使用本机命令行创建默认数据库时可执行：
 
@@ -245,7 +231,8 @@ data/<slug>/cytoscape.json   完整图、阵营布局的 Cytoscape elements 数�
 
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm dev` | 启动 Nuxt 开发服务器 |
+| `pnpm dev:local` | 启动本地 PostgreSQL、执行迁移并启动 Nuxt |
+| `pnpm dev` | 仅启动 Nuxt 开发服务器，不管理数据库 |
 | `pnpm build` | 构建 Nuxt/Nitro node-server 产物 |
 | `pnpm generate` | 生成静态 Nuxt 产物 |
 | `pnpm preview` | 预览生产构建 |

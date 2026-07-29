@@ -18,3 +18,5 @@ services:
 
 volumes:
   postgres-data:
+    external: true
+    name: relationship-diagram-postgres-data

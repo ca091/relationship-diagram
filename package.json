@@ -8,6 +8,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "dev": "nuxt dev",
+    "dev:local": "docker volume create relationship-diagram-postgres-data && docker compose up -d --wait db && pnpm db:migrate && nuxt dev",
     "generate": "nuxt generate",
     "graph:data": "tsx scripts/graph-data.ts",
     "lint": "eslint .",
