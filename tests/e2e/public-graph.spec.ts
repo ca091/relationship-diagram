@@ -35,6 +35,25 @@ test('reading progress uses an accessible Nuxt UI slider', async ({ page }) => {
   await expect(relationshipFilter.getByRole('checkbox', { name: '朋友' })).toBeVisible()
 })
 
+test('relationship list scrolls within the workspace viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 360 })
+  await page.goto(`/works/${fixture.slug}?unit=2`)
+  await expect(page.locator('[data-relationship-graph]')).toBeVisible({ timeout: 20_000 })
+  await page.locator('[data-view-list]').click()
+
+  const list = page.locator('.graph-list')
+  await expect(list).toBeVisible()
+  const dimensions = await list.evaluate(element => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight
+  }))
+  expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.clientHeight)
+
+  await list.hover()
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => list.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+})
+
 test('catalogue to accessible graph details remains spoiler-safe', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: '关系档案索引' })).toBeVisible()

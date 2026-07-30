@@ -217,6 +217,7 @@ useSeoMeta({
   <main
       ref="workPage"
       data-workspace
+      class="h-full min-h-0"
       :class="displayMode === 'list' ? 'grid grid-rows-[auto_minmax(0,1fr)]' : ''"
   >
     <div
