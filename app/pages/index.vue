@@ -48,7 +48,7 @@ useSeoMeta({
 <template>
   <main class="text-mist-950">
     <header
-      class="grid grid-cols-1 items-end gap-8 pb-8 pt-8 md:grid-cols-[minmax(0,1fr)_auto] md:pt-12 lg:pt-16"
+      class="grid grid-cols-1 items-end gap-8 py-8 md:grid-cols-[minmax(0,1fr)_auto]"
     >
       <div>
         <p class="text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">
@@ -127,7 +127,7 @@ useSeoMeta({
         <li v-for="work in filteredWorks" :key="work.id" class="border-b border-mist-300">
           <NuxtLink
             :to="`/works/${encodeURIComponent(work.slug)}`"
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-1 py-4 text-caption font-medium tracking-[0.04em] text-mist-600 transition-[padding,background-color] duration-160 ease-out hover:bg-mist-100 hover:px-3 focus-visible:bg-mist-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-celadon-600 motion-reduce:transition-none md:grid-cols-12"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-1 py-4 text-caption font-medium tracking-[0.04em] text-mist-600 transition-[padding,background-color] duration-160 ease-out hover:bg-mist-100 hover:px-3 focus-visible:bg-mist-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-celadon-600 motion-reduce:transition-none md:grid-cols-12"
           >
             <div class="grid gap-1 md:col-span-5">
               <h3 class="text-xl font-semibold tracking-normal text-mist-950 md:text-2xl">
