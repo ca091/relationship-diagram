@@ -34,8 +34,8 @@ const catalogueSearchUi = {
   label: 'text-caption font-semibold tracking-[0.09em] text-mist-600 uppercase',
   container: 'mt-0'
 }
-const catalogueMessageClass = 'flex min-h-56 flex-col items-start justify-center gap-2 border-b border-mist-300 text-mist-800 [&>strong]:text-[1.35rem] [&>strong]:text-mist-950'
-const catalogueValueClass = 'mt-[0.2rem] text-sm font-normal tracking-normal text-mist-950'
+const catalogueMessageClass = 'flex min-h-56 flex-col items-start justify-center gap-2 border-b border-mist-300 text-mist-800 [&>strong]:text-xl [&>strong]:text-mist-950'
+const catalogueValueClass = 'mt-1 text-sm font-normal tracking-normal text-mist-950'
 
 const unitName = (unitType: 'episode' | 'chapter') => unitType === 'episode' ? '集' : '章'
 
@@ -48,20 +48,20 @@ useSeoMeta({
 <template>
   <main class="text-mist-950">
     <header
-      class="grid grid-cols-[minmax(0,1fr)_minmax(14rem,21rem)] items-end gap-8 pb-8 pt-[clamp(2.5rem,8vw,6.5rem)] max-[44rem]:grid-cols-1"
+      class="grid grid-cols-1 items-end gap-8 pb-8 pt-8 md:grid-cols-[minmax(0,1fr)_auto] md:pt-12 lg:pt-16"
     >
       <div>
         <p class="text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">
           公开作品目录 · Published works
         </p>
         <h1
-          class="mt-[0.7rem] max-w-[16ch] text-[clamp(2rem,5vw,4.6rem)]/[1.08] font-semibold tracking-[-0.04em]"
+          class="mt-3 max-w-[16ch] text-4xl/none font-semibold tracking-[-0.04em] sm:text-5xl lg:text-7xl/[1.08]"
         >
           从你读到的地方，看清人物关系
         </h1>
       </div>
       <UFormField
-        class="grid gap-2"
+        class="grid w-full gap-2 md:w-72 lg:w-84"
         label="按作品名查找"
         :ui="catalogueSearchUi"
       >
@@ -127,10 +127,10 @@ useSeoMeta({
         <li v-for="work in filteredWorks" :key="work.id" class="border-b border-mist-300">
           <NuxtLink
             :to="`/works/${encodeURIComponent(work.slug)}`"
-            class="grid grid-cols-[minmax(12rem,1.5fr)_minmax(15rem,1fr)_auto] items-center gap-6 px-1 py-[1.35rem] text-caption font-medium tracking-[0.04em] text-mist-600 transition-[padding,background-color] duration-160 ease-out hover:bg-mist-100 hover:px-3 focus-visible:bg-mist-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-celadon-600 motion-reduce:transition-none max-[44rem]:grid-cols-[1fr_auto]"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-1 py-4 text-caption font-medium tracking-[0.04em] text-mist-600 transition-[padding,background-color] duration-160 ease-out hover:bg-mist-100 hover:px-3 focus-visible:bg-mist-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-celadon-600 motion-reduce:transition-none md:grid-cols-12"
           >
-            <div class="grid gap-[0.2rem]">
-              <h3 class="text-[clamp(1.25rem,2.3vw,1.8rem)] font-semibold tracking-normal text-mist-950">
+            <div class="grid gap-1 md:col-span-5">
+              <h3 class="text-xl font-semibold tracking-normal text-mist-950 md:text-2xl">
                 {{ work.title }}
               </h3>
               <small>
@@ -138,7 +138,7 @@ useSeoMeta({
               </small>
             </div>
             <dl
-              class="grid grid-cols-[repeat(2,minmax(5rem,1fr))] gap-4 max-[44rem]:col-span-full max-[44rem]:row-start-2"
+              class="col-span-full row-start-2 grid grid-cols-2 gap-4 md:col-span-5 md:row-auto"
             >
               <div>
                 <dt>篇幅</dt>
@@ -149,7 +149,7 @@ useSeoMeta({
                 <dd :class="catalogueValueClass">v{{ work.revision.version }}</dd>
               </div>
             </dl>
-            <span>打开档案 →</span>
+            <span class="col-start-2 row-start-1 justify-self-end md:col-span-2 md:col-start-auto md:row-auto">打开档案 →</span>
           </NuxtLink>
         </li>
       </ol>
