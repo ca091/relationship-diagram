@@ -1,0 +1,3 @@
+interface:
+  display_name: "作品阅读数据"
+  short_description: "整理指定版本原文，生成本地章节 ZIP 并校验关系图关联"

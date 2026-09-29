@@ -5,7 +5,12 @@ const hasValues = <T>(values: readonly T[] | undefined): values is readonly T[] 
 export function projectGraph(graph: WorkGraphDTO, state: GraphViewState): ProjectedGraph {
   let characters = state.mode === 'full'
     ? [...graph.characters]
-    : graph.characters.filter(character => character.revealedAt <= state.unit)
+    : graph.characters.filter(character => (
+        character.revealedAt <= state.unit
+        && (!character.activeRanges || character.activeRanges.some(range => (
+          range.from <= state.unit && state.unit <= range.to
+        )))
+      ))
 
   if (hasValues(state.factionKeys)) {
     const factionKeys = new Set(state.factionKeys)

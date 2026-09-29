@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { layoutPositionsSchema, relationshipTypeSchema } from './graph.schema'
+import { activeRangesSchema, readingEditionSchema, validateChronology } from './chronology.schema'
 
 export const WORK_SNAPSHOT_MAX_BYTES = 1024 * 1024
 export const WORK_SNAPSHOT_MAX_DEPTH = 20
@@ -45,7 +46,8 @@ const workSchema = z.object({
   year: z.number().int().min(1).max(9999).optional(),
   coverUrl: safeHttpUrl.optional(),
   unitType: z.enum(['episode', 'chapter']),
-  totalUnits: z.number().int().positive().max(100_000)
+  totalUnits: z.number().int().positive().max(100_000),
+  readingEdition: readingEditionSchema.optional()
 })
 
 const factionSchema = z.object({
@@ -64,7 +66,8 @@ const characterSchema = z.object({
   factionKey: stableKeySchema.optional(),
   importance: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   introducedAt: z.number().int().positive(),
-  revealedAt: z.number().int().positive()
+  revealedAt: z.number().int().positive(),
+  activeRanges: activeRangesSchema.optional()
 })
 
 const relationshipSchema = z.object({
@@ -132,6 +135,7 @@ function collectUniqueKeys(
 
 export const workSnapshotInputSchema = workSnapshotBaseSchema
   .superRefine((snapshot, context) => {
+    validateChronology(snapshot.work, snapshot.characters, context)
     const factionKeys = collectUniqueKeys(context, 'factions', snapshot.factions)
     const characterKeys = collectUniqueKeys(context, 'characters', snapshot.characters)
     const relationshipKeys = collectUniqueKeys(context, 'relationships', snapshot.relationships)

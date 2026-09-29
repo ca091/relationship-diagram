@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { activeRangesSchema, readingEditionSchema, validateChronology } from './chronology.schema'
 
 export type DeepReadonly<T> = T extends (...args: never[]) => unknown
   ? T
@@ -35,7 +36,8 @@ export const characterSchema = z.object({
   factionKey: z.string().min(1).optional(),
   importance: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   introducedAt: z.number().int().positive(),
-  revealedAt: z.number().int().positive()
+  revealedAt: z.number().int().positive(),
+  activeRanges: activeRangesSchema.optional()
 })
 
 export const relationshipSchema = z.object({
@@ -71,7 +73,8 @@ const workGraphBaseSchema = z.object({
     slug: z.string().min(1),
     title: z.string().min(1),
     unitType: z.enum(['episode', 'chapter']),
-    totalUnits: z.number().int().positive()
+    totalUnits: z.number().int().positive(),
+    readingEdition: readingEditionSchema.optional()
   }),
   revision: z.object({
     id: z.string().min(1),
@@ -104,6 +107,7 @@ const addDuplicateKeyIssues = (
 }
 
 const validatedWorkGraphSchema = workGraphBaseSchema.superRefine((graph, context) => {
+  validateChronology(graph.work, graph.characters, context)
   addDuplicateKeyIssues(context, 'factions', 'faction', graph.factions)
   addDuplicateKeyIssues(context, 'characters', 'character', graph.characters)
   addDuplicateKeyIssues(context, 'relationships', 'relationship', graph.relationships)
@@ -152,7 +156,7 @@ export const workGraphSchema = validatedWorkGraphSchema.transform(graph => (
 
 export const graphViewStateSchema = z.object({
   mode: z.enum(['progress', 'full']),
-  unit: z.number().int().positive(),
+  unit: z.number().int().nonnegative(),
   factionKeys: z.array(z.string().min(1)).optional(),
   relationshipTypes: z.array(relationshipTypeSchema).optional(),
   focusCharacterKey: z.string().min(1).optional()

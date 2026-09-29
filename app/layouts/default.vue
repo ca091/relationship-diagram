@@ -11,9 +11,10 @@
           Story relationship dossier
         </small>
       </NuxtLink>
-      <span class="font-mono text-caption uppercase tracking-[0.06em] text-mist-500 max-[34rem]:hidden">
-        按阅读进度，安全查看故事关系
-      </span>
+      <nav class="flex shrink-0 gap-4 text-sm" aria-label="主导航">
+        <NuxtLink to="/" class="text-mist-600 hover:text-celadon-700">关系档案</NuxtLink>
+        <NuxtLink to="/list" class="text-mist-600 hover:text-celadon-700">阅读书目</NuxtLink>
+      </nav>
     </header>
     <slot />
   </div>

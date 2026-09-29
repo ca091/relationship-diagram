@@ -19,6 +19,12 @@ The current parser accepts at most 1 MiB of JSON and a maximum nesting depth of 
 
 Relationship types are `family`, `romance`, `friend`, `enemy`, `mentor`, `loyalty`, `control`, and `other`. All unit values must be positive and at most `work.totalUnits`; `activeTo` cannot precede `activeFrom`.
 
+## Optional chronology and reading metadata
+
+Characters optionally support `activeRanges: [{ from, to }]`: positive inclusive endpoints, non-empty ordered non-overlapping ranges within `work.totalUnits`. Progress mode requires both revelation and membership in an active range. Omission preserves legacy cumulative visibility. Full mode keeps all characters; hidden endpoints hide relationships.
+
+`work.readingEdition` optionally contains `{ key, title, chapterIds }`. IDs must be unique stable keys, covering every graph unit in order, with count equal to `totalUnits`. The edition key identifies the source text version, not a graph snapshot revision. Chapter titles and full original text belong in the separate reading ZIP. Use [work-reading-data](../../work-reading-data/SKILL.md) when producing that artifact.
+
 ## Stable key policy
 
 Keys use lowercase ASCII letters/numbers separated by `-`, `_`, or `:`. Choose semantic keys once:

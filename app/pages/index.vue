@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
+import WorkCatalogue from '../components/WorkCatalogue.vue'
 import { z } from 'zod'
 
 const catalogueSchema = z.object({
@@ -17,27 +18,24 @@ const catalogueSchema = z.object({
   }))
 })
 
-const search = ref('')
 const { data, error, status, refresh } = await useFetch<unknown>('/api/works', {
   key: 'public-work-catalogue'
 })
-
 const catalogue = computed(() => catalogueSchema.safeParse(data.value))
-const works = computed(() => catalogue.value.success ? catalogue.value.data.works : [])
-const filteredWorks = computed(() => {
-  const needle = search.value.trim().toLocaleLowerCase()
-  if (!needle) return works.value
-  return works.value.filter(work => work.title.toLocaleLowerCase().includes(needle))
+const works = computed(() => catalogue.value.success ? catalogue.value.data.works.map(work => ({
+  key: work.id,
+  title: work.title,
+  subtitle: work.unitType === 'episode' ? '电视剧 / 剧集' : '小说 / 章节',
+  to: `/works/${encodeURIComponent(work.slug)}`,
+  details: [
+    { label: '篇幅', value: `${work.totalUnits} ${work.unitType === 'episode' ? '集' : '章'}` },
+    { label: '图谱版本', value: `v${work.revision.version}` }
+  ]
+})) : [])
+const errorMessage = computed(() => {
+  if (status.value === 'success' && !catalogue.value.success) return '服务返回的数据格式不正确。'
+  return error.value ? '请检查网络后重试。' : undefined
 })
-const invalidPayload = computed(() => status.value === 'success' && !catalogue.value.success)
-const catalogueSearchUi = {
-  label: 'text-caption font-semibold tracking-[0.09em] text-mist-600 uppercase',
-  container: 'mt-0'
-}
-const catalogueMessageClass = 'flex min-h-56 flex-col items-start justify-center gap-2 border-b border-mist-300 text-mist-800 [&>strong]:text-xl [&>strong]:text-mist-950'
-const catalogueValueClass = 'mt-1 text-sm font-normal tracking-normal text-mist-950'
-
-const unitName = (unitType: 'episode' | 'chapter') => unitType === 'episode' ? '集' : '章'
 
 useSeoMeta({
   title: '人物关系档案',
@@ -46,113 +44,8 @@ useSeoMeta({
 </script>
 
 <template>
-  <main class="text-mist-950">
-    <header
-      class="grid grid-cols-1 items-end gap-8 py-8 md:grid-cols-[minmax(0,1fr)_auto]"
-    >
-      <div>
-        <p class="text-caption font-semibold uppercase tracking-[0.09em] text-mist-600">
-          公开作品目录 · Published works
-        </p>
-        <h1
-          class="mt-3 max-w-[16ch] text-4xl/none font-semibold tracking-[-0.04em] sm:text-5xl lg:text-7xl/[1.08]"
-        >
-          从你读到的地方，看清人物关系
-        </h1>
-      </div>
-      <UFormField
-        class="grid w-full gap-2 md:w-72 lg:w-84"
-        label="按作品名查找"
-        :ui="catalogueSearchUi"
-      >
-        <UInput
-          id="work-search"
-          v-model="search"
-          icon="i-lucide-search"
-          placeholder="输入作品名称"
-          autocomplete="off"
-        />
-      </UFormField>
-    </header>
-
-    <section class="border-t border-mist-950" aria-labelledby="catalogue-title">
-      <div
-        class="flex justify-between border-b border-mist-300 py-3 text-caption font-semibold uppercase tracking-[0.09em] text-mist-600"
-      >
-        <h2 id="catalogue-title">关系档案索引</h2>
-        <span v-if="works.length">{{ filteredWorks.length }} / {{ works.length }}</span>
-      </div>
-
-      <div
-        v-if="status === 'pending'"
-        :class="catalogueMessageClass"
-        aria-live="polite"
-      >
-        <UIcon name="i-lucide-loader-circle" class="animate-spin motion-reduce:animate-none" />
-        正在读取公开作品目录…
-      </div>
-
-      <div
-        v-else-if="error || invalidPayload"
-        :class="catalogueMessageClass"
-        role="alert"
-      >
-        <strong>作品目录暂时无法读取</strong>
-        <span>{{ invalidPayload ? '服务返回的数据格式不正确。' : '请检查网络后重试。' }}</span>
-        <UButton color="neutral" variant="outline" size="sm" @click="refresh()">
-          重新读取
-        </UButton>
-      </div>
-
-      <div
-        v-else-if="works.length === 0"
-        :class="catalogueMessageClass"
-      >
-        <strong>还没有公开作品</strong>
-        <span>作品发布后会出现在这里。</span>
-      </div>
-
-      <div
-        v-else-if="filteredWorks.length === 0"
-        :class="catalogueMessageClass"
-      >
-        <strong>没有找到“{{ search }}”</strong>
-        <span>换一个作品名试试。</span>
-        <UButton color="neutral" variant="ghost" size="sm" @click="search = ''">
-          清除搜索
-        </UButton>
-      </div>
-
-      <ol v-else>
-        <li v-for="work in filteredWorks" :key="work.id" class="border-b border-mist-300">
-          <NuxtLink
-            :to="`/works/${encodeURIComponent(work.slug)}`"
-            class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-1 py-4 text-caption font-medium tracking-[0.04em] text-mist-600 transition-[padding,background-color] duration-160 ease-out hover:bg-mist-100 hover:px-3 focus-visible:bg-mist-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-celadon-600 motion-reduce:transition-none md:grid-cols-12"
-          >
-            <div class="grid gap-1 md:col-span-5">
-              <h3 class="text-xl font-semibold tracking-normal text-mist-950 md:text-2xl">
-                {{ work.title }}
-              </h3>
-              <small>
-                {{ work.unitType === 'episode' ? '电视剧 / 剧集' : '小说 / 章节' }}
-              </small>
-            </div>
-            <dl
-              class="col-span-full row-start-2 grid grid-cols-2 gap-4 md:col-span-5 md:row-auto"
-            >
-              <div>
-                <dt>篇幅</dt>
-                <dd :class="catalogueValueClass">{{ work.totalUnits }} {{ unitName(work.unitType) }}</dd>
-              </div>
-              <div>
-                <dt>图谱版本</dt>
-                <dd :class="catalogueValueClass">v{{ work.revision.version }}</dd>
-              </div>
-            </dl>
-            <span class="col-start-2 row-start-1 justify-self-end md:col-span-2 md:col-start-auto md:row-auto">打开档案 →</span>
-          </NuxtLink>
-        </li>
-      </ol>
-    </section>
-  </main>
+  <WorkCatalogue
+    kind="graph" :works="works" :pending="status === 'pending'" :error-message="errorMessage"
+    @retry="refresh()"
+  />
 </template>

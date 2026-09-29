@@ -4,6 +4,16 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
 
+  typescript: {
+    nodeTsConfig: {
+      compilerOptions: { types: ['node'] },
+      include: [
+        '../playwright.config.ts',
+        '../drizzle.config.ts'
+      ]
+    }
+  },
+
   icon: {
     clientBundle: {
       scan: true,

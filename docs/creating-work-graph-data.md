@@ -1,6 +1,6 @@
 # 首次使用 Skill 创建作品关系图数据
 
-本页只介绍第一次创建作品时如何编写 Prompt。项目环境、数据架构和 CLI 用法统一参见 README 的 [本地开发](../README.md#本地开发)、[使用 AI Skill 生产内容](../README.md#使用-ai-skill-生产内容)和 [`graph:data` CLI](../README.md#graphdata-cli)，这里不再重复。
+本页只介绍第一次创建作品时如何编写 Prompt。项目环境、数据架构和 CLI 用法统一参见 README 的 [本地开发](../README.md#本地开发)、[使用 AI Skill 生产内容](../README.md#使用-ai-skill-生产内容)和 [`graph:data` CLI](../README.md#graphdata-cli)。
 
 ## 一句话创建（推荐）
 

@@ -334,13 +334,23 @@ const centerOn = (stableKey: string) => {
   return true
 }
 
+const zoomBy = (factor: number) => {
+  const core = graphCore
+  if (!core || !Number.isFinite(factor) || factor <= 0) return
+  core.zoom({
+    level: Math.max(core.minZoom(), Math.min(core.maxZoom(), core.zoom() * factor)),
+    renderedPosition: { x: core.width() / 2, y: core.height() / 2 }
+  })
+}
+
 export interface RelationshipGraphHandle {
   fit: () => void
   relayout: () => void
   centerOn: (stableKey: string) => boolean
+  zoomBy: (factor: number) => void
 }
 
-defineExpose<RelationshipGraphHandle>({ fit, relayout, centerOn })
+defineExpose<RelationshipGraphHandle>({ fit, relayout, centerOn, zoomBy })
 
 const initializeGraph = async () => {
   const container = graphContainer.value

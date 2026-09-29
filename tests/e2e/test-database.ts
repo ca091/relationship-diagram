@@ -1,4 +1,6 @@
 import postgres from 'postgres'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
 import { resolveTestDatabaseUrl } from '../setup/test-database'
 
@@ -8,6 +10,7 @@ export const e2eFixtureIds = {
 } as const
 
 export const e2eMutationSlug = 'the-signal'
+export const e2eReadingDirectory = join(tmpdir(), 'relationship-diagram-reading-e2e')
 
 export function createE2EDatabase() {
   return postgres(resolveTestDatabaseUrl(), { max: 1, idle_timeout: 5 })

@@ -8,8 +8,9 @@
 
 - `/` 展示当前快照对应的公开作品目录，支持按作品名搜索。
 - `/works/:slug` 使用全视口关系图工作台，不重复显示作品页 masthead。
+- `/list` 展示可阅读书目，`/list/:slug` 全屏阅读章节正文并查看关系图，不保存阅读进度。
 - 进度模式按人物和关系的出现、揭示与生效单元过滤剧透；切换完整模式前需要明确确认。
-- 阅读进度、布局和人物聚焦同步到 URL；每部作品的阅读进度在浏览器本地存储中尽力保存。
+- `/works/:slug` 的图谱进度、布局和人物聚焦同步到 URL；每部作品的图谱进度在浏览器本地存储中尽力保存。
 - 支持互动图/语义列表、阵营布局/自由布局、人物搜索、阵营多选和关系类型多选。
 - 单击人物或关系会聚焦其上下文，再次单击取消聚焦；双击才打开 Nuxt UI Slideover 详情，关闭详情后保留图中焦点。
 - Cytoscape 与 fCoSE 按需加载；稠密图或缺少完整坐标时自动布局，也可以从工具栏重新整理，并支持键盘 `F` 自适应视图。
@@ -144,6 +145,7 @@ Playwright Chromium 只在运行 E2E 时需要安装。部署产物是 Nitro `no
 | 变量 | 用途 |
 | --- | --- |
 | `DATABASE_URL` | 应用和 Drizzle 使用的 PostgreSQL URL |
+| `READING_DATA_DIR` | 服务端本地阅读 ZIP 目录，默认 `reading-data/` |
 | `TEST_DATABASE_URL` | 集成测试和 E2E 使用的隔离测试库 URL |
 | `RELATIONSHIP_API_BASE_URL` | `graph:data` 请求的应用基址 |
 | `RELATIONSHIP_API_KEY` | 所有 `/api/content/works` 路由的 Bearer key |
@@ -227,6 +229,45 @@ data/<slug>/cytoscape.json   完整图、阵营布局的 Cytoscape elements 数�
 
 数据库备份面向整库灾难恢复，不能平替这种逐作品、可校验且带 ETag 并发保护的导入导出；反过来，`data/` 中的作品文件也不包含数据库元数据和全部历史版本，不能替代数据库备份。
 
+## 章节阅读
+
+### 页面与存储
+
+- `/list` 显示数据库公开作品与服务端本地阅读包的交集。
+- `/list/<slug>?chapter=<chapterId>` 指定章节，未指定时打开第一章。
+- 左侧章节目录，右侧不透明正文覆盖关系图；收起正文查看图。手机目录使用抽屉。
+- 不提供文件导入入口，不保存阅读进度，不在浏览器缓存正文。读取接口使用 `Cache-Control: no-store`，每次请求从 ZIP 读取章节。
+- ZIP 放在运行应用的机器上，由 `READING_DATA_DIR` 指定，默认 `reading-data/<slug>.zip`。生产部署需携带此目录或挂载持久目录；图数据库备份不包含正文。
+
+### 内容制作
+
+使用 `$work-reading-data` 指定作品和原文版本，首次使用参见 [一句话创建阅读数据](docs/creating-work-reading-data.md)，制作流程见 [Skill](.agents/skills/work-reading-data/SKILL.md) 和 [阅读包契约](.agents/skills/work-reading-data/references/reading-package-contract.md)。正文原样整理，缺失时明确标记；关系图生产沿用 `$work-graph-data`，通过 `graph:data` 入库。
+
+```sh
+pnpm reading:data pack --manifest /tmp/work/manifest.json --content-dir /tmp/work --snapshot /tmp/work/snapshot.json --out /tmp/work/candidate.zip
+pnpm reading:data validate --file /tmp/work/candidate.zip --snapshot /tmp/work/snapshot.json
+```
+
+省略 `--out` 时写入配置目录下的 `<slug>.zip`。命令校验后原子替换文件，不写数据库。`validate` 不带 `--snapshot` 时仅校验阅读包；带该参数时同时验证图关联。
+
+关联使用 `work.readingEdition.key` 与按图单位排列的稳定 `chapterIds`，目录另存 `graphUnit`。修改关系或布局无需替换正文；更换原文版本或章节边界必须重新匹配。版本不一致时正文可读，图联动停用。损坏包不显示在列表中，直接访问返回 422；包缺失或无对应公开作品返回 404。
+
+### 人物退场与剧透边界
+
+人物可设置 `activeRanges: [{ from: 1, to: 3 }, { from: 7, to: 9 }]`，首尾包含，区间按顺序且不重叠。进度图同时要求人物已公开且处于活跃区间；人物隐藏时关联边隐藏，再入场时关系仍遵守自身有效期。旧数据未设置区间时保持累计显示，完整模式保留全部人物。
+
+阅读第 N 章使用第 N−1 章结束的图；首章前为空图。阅读接口先投影，再移除完整简介、别名、来源、隐藏人物布局和未来活跃区间；详情仅展示名称和可见关系。名称、阵营名和关系标签仍需 Skill 按首次公开章节检查剧透。
+
+### 只读 API
+
+| 路径 | 内容 |
+| --- | --- |
+| `/api/reading` | 可阅读书目 |
+| `/api/reading/<slug>` | 原文版本、目录、图关联状态 |
+| `/api/reading/<slug>/chapters/<chapterId>` | 本章原文、当前目录和上一章结束的安全图 |
+
+缺失原文的章节仍在目录中，`text` 为 `null`。正文和图独立存储，更新不构成跨存储事务；Skill 在两者保存并回读后才能报告成功。
+
 ## 常用命令
 
 | 命令 | 作用 |
@@ -244,6 +285,7 @@ data/<slug>/cytoscape.json   完整图、阵营布局的 Cytoscape elements 数�
 | `pnpm db:generate` | 根据 Drizzle Schema 生成迁移 |
 | `pnpm db:migrate` | 将迁移应用到 `DATABASE_URL` |
 | `pnpm graph:data <command>` | 校验或管理完整作品快照 |
+| `pnpm reading:data <command>` | 打包、校验本地阅读 ZIP 与图谱关联 |
 
 E2E 启动器只接受回环地址上的 `relationship_diagram_test`，会先执行迁移，并在测试结束时清理自己的 fixture。不要将测试命令指向开发库或远程数据库。
 
@@ -255,7 +297,9 @@ E2E 启动器只接受回环地址上的 `relationship_diagram_test`，会先执
 
 ## 文档索引
 
+- [章节阅读：页面、存储与命令](#章节阅读)
 - [首次使用 Skill 创建数据](docs/creating-work-graph-data.md)
+- [首次使用 Skill 创建阅读数据](docs/creating-work-reading-data.md)
 - [当前开发状态](docs/DEVELOPMENT_STATUS.md)
 - [领域词汇](CONTEXT.md)
 - [Skill 驱动内容生产 ADR](docs/adr/0001-skill-driven-content-production.md)

@@ -60,6 +60,12 @@ Export writes `data/<slug>/snapshot.json` and a derived `data/<slug>/cytoscape.j
 - Import validates the file and exact slug, creates a missing Work or replaces an existing Current Snapshot with its current ETag, then regenerates both files. A remote import requires the same displayed target, summary, user confirmation, and `--confirm-write` guard as other remote writes.
 - A database backup covers the full operational database and retained history. It cannot replace this per-Work, schema-validated transfer workflow; likewise, a Portable Work Export cannot restore database metadata or historical Snapshot Versions.
 
+## Character Lifecycle and Reading Association
+
+Characters may carry inclusive, ordered, non-overlapping `activeRanges: [{ from, to }]` for case/stage exits and later returns. `revealedAt` remains separate. Omission preserves cumulative visibility; full mode retains everyone. Derive boundaries from original text and record supporting character Evidence Links. Do not infer retirement from a chapter without a mention. If a boundary is uncertain, preserve existing valid ranges or omit them for a new character and report the uncertainty.
+
+For chapter directories or original-text packages, use the adjacent [work-reading-data Skill](../work-reading-data/SKILL.md). Its ZIP is independent from the database and portable `data/` exports. Preserve `work.readingEdition` metadata during unrelated snapshot updates. Audit visible character/faction names and relationship labels against their reveal unit to avoid future identities/outcomes.
+
 ## Safety Boundaries
 
 - Do not use direct database access, database credentials, or hand-written HTTP writes.

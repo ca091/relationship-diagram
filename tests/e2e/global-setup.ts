@@ -1,7 +1,11 @@
 import { workSnapshotInputSchema } from '../../app/features/graph/work-snapshot.schema'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createReadingArchive } from '../../server/features/reading/reading-archive'
 import { hashSnapshot } from '../../server/features/content/snapshot-hash'
 import {
   createE2EDatabase,
+  e2eReadingDirectory,
   e2eFixtureIds,
   removeE2EFixture
 } from './test-database'
@@ -12,7 +16,8 @@ const publicSnapshot = workSnapshotInputSchema.parse({
     slug: 'e2e-public-graph',
     title: 'E2E 星图档案',
     unitType: 'episode',
-    totalUnits: 4
+    totalUnits: 4,
+    readingEdition: { key: 'e2e-original', title: '测试原文四章本', chapterIds: ['chapter-1', 'chapter-2', 'chapter-3', 'chapter-4'] }
   },
   factions: [
     { key: 'signal-team', name: '信号小组', description: '追查城市异常信号的小组。', order: 1 },
@@ -102,6 +107,20 @@ export default async function globalSetup() {
         where id = ${e2eFixtureIds.work}
       `
     })
+    await mkdir(e2eReadingDirectory, { recursive: true })
+    const texts = Object.fromEntries([1, 2, 3].map(unit => [
+      `chapters/chapter-${unit}.txt`,
+      `第${unit}章原文。\n\n${'城南的广播响起，巡查员沿着旧线路走向档案馆。\n\n'.repeat(30)}`
+    ]))
+    await writeFile(join(e2eReadingDirectory, `${publicSnapshot.work.slug}.zip`), createReadingArchive({
+      schemaVersion: 1,
+      work: { slug: publicSnapshot.work.slug, title: publicSnapshot.work.title, unitType: publicSnapshot.work.unitType, totalUnits: 4 },
+      edition: { key: 'e2e-original', title: '测试原文四章本' },
+      chapters: [1, 2, 3, 4].map(unit => ({
+        id: `chapter-${unit}`, title: `第${unit}章`, graphUnit: unit,
+        ...(unit === 4 ? {} : { file: `chapters/chapter-${unit}.txt` })
+      }))
+    }, texts))
   } finally {
     await sql.end()
   }

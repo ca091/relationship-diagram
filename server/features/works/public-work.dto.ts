@@ -32,7 +32,8 @@ function toPublicCharacter(character: Character): Character {
     ...(character.factionKey === undefined ? {} : { factionKey: character.factionKey }),
     importance: character.importance,
     introducedAt: character.introducedAt,
-    revealedAt: character.revealedAt
+    revealedAt: character.revealedAt,
+    ...(character.activeRanges === undefined ? {} : { activeRanges: character.activeRanges })
   }
 }
 

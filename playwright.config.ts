@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import { e2eReadingDirectory } from './tests/e2e/test-database'
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL
   ?? 'postgres://postgres:postgres@127.0.0.1:5432/relationship_diagram_test'
@@ -30,7 +31,8 @@ export default defineConfig({
       DATABASE_URL: testDatabaseUrl,
       TEST_DATABASE_URL: testDatabaseUrl,
       RELATIONSHIP_API_KEY: 'e2e-only-content-key-at-least-32-characters',
-      NUXT_DEVTOOLS_ENABLED: 'false'
+      NUXT_DEVTOOLS_ENABLED: 'false',
+      READING_DATA_DIR: e2eReadingDirectory
     }
   },
   projects: [
